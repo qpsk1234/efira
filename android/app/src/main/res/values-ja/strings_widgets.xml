@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen's widgets (widget/). -->
+<resources>
+    <string name="widget_loading">読み込み中…</string>
+    <string name="widget_start">モデムを読み取る</string>
+    <string name="widget_not_reading">モデムを読み取っていない</string>
+    <string name="widget_reading">モデムを読み取り中…</string>
+    <string name="widget_permission">タップしてアクセスを許可</string>
+    <string name="widget_location_off">位置情報がオフ</string>
+    <string name="widget_no_sim">SIMなし</string>
+    <string name="widget_no_service">圏外</string>
+    <string name="widget_sim">SIM %1$d</string>
+    <string name="widget_more">+%1$d件</string>
+
+    <string name="widget_cell_label">サービングセル</string>
+    <string name="widget_cell_band">バンド</string>
+    <string name="widget_cell_description">サービングセル: バンド、レベル、品質、集約キャリア。</string>
+
+    <string name="widget_signal_label">信号グラフ</string>
+    <string name="widget_signal_description">過去30分間の信号レベル、モデムページの色で、セル変更付き。</string>
+
+    <string name="widget_log_label">モデムログ</string>
+    <string name="widget_log_description">モデムログが記録中かどうかとその時間。タップで保存または停止。</string>
+    <string name="widget_log_recording">記録中</string>
+    <string name="widget_log_not_recording">記録していない</string>
+    <string name="widget_log_not_saved">未保存</string>
+    <string name="widget_log_saved">%1$sとして保存</string>
+    <string name="widget_log_starts">▶ 新規ログを開始</string>
+    <string name="widget_log_save">保存</string>
+    <string name="widget_log_stop">停止</string>
+
+    <string name="widget_forcing_label">ロックテンプレート</string>
+    <string name="widget_forcing_description">タップでSIMにロックテンプレートを適用、または解除。rootまたはShizuku。</string>
+    <string name="widget_forcing_title">ロック</string>
+    <string name="widget_forcing_auto">自動</string>
+    <string name="widget_forcing_held">保持中: %1$s</string>
+    <string name="widget_forcing_free">ロックなし: モデムが決定</string>
+    <string name="widget_forcing_unknown">テンプレートをタップして適用</string>
+    <string name="widget_forcing_applying">%1$sに保持中…</string>
+    <string name="widget_forcing_clearing">解除中…</string>
+
+    <string name="widget_speed_label">速度テスト</string>
+    <string name="widget_speed_description">前回の速度テストと測定時のセル。タップで実行。</string>
+    <string name="widget_speed_title">速度テスト</string>
+    <string name="widget_speed_run">速度テストを実行</string>
+    <string name="widget_speed_stop">速度テストを停止</string>
+    <string name="widget_speed_down">ダウンロード</string>
+    <string name="widget_speed_up">アップロード</string>
+    <string name="widget_speed_ping">Ping</string>
+    <string name="widget_speed_none">テストはまだない: ▶で実行</string>
+    <string name="widget_speed_connecting">接続中…</string>
+    <string name="widget_speed_pinging">Ping…</string>
+    <string name="widget_speed_downloading">ダウンロード中…</string>
+    <string name="widget_speed_uploading">アップロード中…</string>
+    <string name="widget_speed_waiting">まもなく次のテスト</string>
+
+    <string name="widget_site_label">基地局</string>
+    <string name="widget_site_description">セルファイルのサービングサイト: 方向、距離、セルのセクター。</string>
+    <string name="widget_site_no_files">セルファイルなし: 地図で追加</string>
+    <string name="widget_site_unknown">セルファイルにない</string>
+    <string name="widget_site_sector">セクター%1$d°</string>
+    <string name="widget_site_off">軸から%1$d°ずれ</string>
+    <string name="widget_site_guess">チャネルとコードによる</string>
+    <string name="widget_site_no_place">端末位置不明</string>
+</resources>

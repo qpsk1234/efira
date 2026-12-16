@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Forcing without root: telephony called as the shell user via Shizuku. -->
+<resources>
+    <string name="shizuku_title">rootなし — Shizuku経由</string>
+    <string name="shizuku_unsupported">ロックにはAndroid 11が必要。ここではモデムの読み取りのみ可能。</string>
+    <string name="shizuku_not_installed">Shizukuがインストールされていない。</string>
+    <string name="shizuku_not_running">Shizukuが動作していない: ワイヤレスデバッグで起動。</string>
+    <string name="shizuku_not_allowed">Shizukuでアクセスを許可。</string>
+    <string name="shizuku_xiaomi">Xiaomiの場合: 開発者向けオプションの«USBデバッグ (セキュリティ設定)»をオンにして、Shizukuを再起動。</string>
+    <string name="shizuku_connecting">接続中…</string>
+    <string name="shizuku_install">インストール</string>
+    <string name="shizuku_open">Shizukuを開く</string>
+    <string name="shizuku_connect">接続</string>
+    <string name="shizuku_allow_reading">読み取りを許可</string>
+    <string name="shizuku_check_again">再確認</string>
+    <string name="shizuku_forcing_note">Androidの無線が保持。一部のロックは再起動でリセットされる。</string>
+    <string name="shizuku_restart_hint">テレフォニー経由のモデム再起動 (またはSIMの無線をオフ・オン): 数秒間圏外。</string>
+    <string name="shizuku_cells_hint">チャネルのみ: Androidの無線はPCIをロックできない。</string>
+    <string name="shizuku_cells_hint_qualcomm">Androidの無線はPCIをロックできず、Qualcommモデムは通常チャネルではなくそのバンドのみをロックする。</string>
+    <string name="shizuku_stray_band">バンドロック外の%1$sにキャンプ中。</string>
+    <string name="shizuku_stray_channel">チャネルロック外の%1$sにキャンプ中。</string>
+    <string name="shizuku_too_old">このShizukuは古すぎる。Shizukuを更新。</string>
+    <string name="shizuku_denied_earlier">Shizukuアクセスは以前に拒否された。Shizukuでアプリを許可。</string>
+    <string name="shizuku_denied">Shizukuアクセスが拒否された。</string>
+    <string name="shizuku_prompt_unanswered">Shizukuのプロンプトに応答がなかった。表示されなかった場合はShizukuでアプリを許可。</string>
+    <string name="shizuku_other_bands">その他のバンド</string>
+    <string name="shizuku_seen_bands">rootなしではモデムはバンドを一覧表示しない。この端末が使用したバンドが上部に表示される。</string>
+    <!-- MediaTek before Android 11: AT commands via telephony's OEM request reach only one SIM. -->
+    <string name="shizuku_mtk_other_sim">この端末ではモデム自身のコマンドはSIM %1$dにしか届かないため、このSIMはAndroidの無線経由になる。</string>
+    <string name="shizuku_modem_only">これはモデム自身のコマンドでしかできず、この端末はrootなしではそれを通さない。</string>
+    <string name="shizuku_restarted_unknown">設定後に端末が再起動しており、無線は何がまだ適用されているか示さない。</string>
+    <string name="shizuku_mtk_main_only">rootなしでは、このMediaTekモデムはSIM %1$d (メイン) でのみロックできる。</string>
+    <string name="shizuku_mtk_sim_other">SIM %1$dはShizuku経由で読み取る。</string>
+    <string name="shizuku_mtk_no_request">テレフォニーにMediaTek OEMリクエストがないため、rootなしのロックは利用できない。</string>
+
+    <!-- %1$s: result of a change through Android telephony. -->
+    <string name="shizuku_plain">%1$s</string>
+    <string name="shizuku_details">%1$s (%2$s)</string>
+    <string name="shizuku_two_sentences">%1$s%2$s</string>
+    <string name="shizuku_list_and">%1$sと%2$s</string>
+    <string name="shizuku_no_call">このAndroidのテレフォニーに%1$sはない。</string>
+    <string name="shizuku_no_subscription">AndroidにこのSIMの有効なサブスクリプションがない: SIMが入ってオンになっているか確認。</string>
+    <string name="shizuku_at_refused">モデムは%1$sを受け付けなかった。応答: %2$s</string>
+
+    <string name="shizuku_keep_one_network">少なくとも1つの通信方式をオンのままにする必要がある。</string>
+    <string name="shizuku_types_refused">無線がこれらの通信方式を拒否した。</string>
+    <string name="shizuku_types_restored">無線がこれらの通信方式を拒否したため、以前の方式に戻した。</string>
+    <string name="shizuku_types_refused_off">無線オフでも、無線がこれらの通信方式を拒否した。</string>
+    <string name="shizuku_types_held">Androidは当面%1$sをオフに保持: %2$s。</string>
+    <string name="shizuku_types_held_power">省電力がオン (バッテリーセーバーまたはAdaptive connectivity)</string>
+    <string name="shizuku_types_held_carrier">キャリア設定に%1$sが含まれていない</string>
+    <string name="shizuku_types_held_2g">«2Gを許可»がオフ</string>
+    <string name="shizuku_types_airplane">このモデムは無線オフでのみ通信方式を変更するため、機内モードを一時的にオンにした。</string>
+    <string name="shizuku_types_again">SIM %1$dが旧ネットワークに留まったため、機内モードを一時的にオンにして通信方式を再設定した。</string>
+    <string name="shizuku_types_stayed">SIM %1$dが旧ネットワークに留まった。機内モードの切り替えで変更が適用される場合がある。</string>
+    <string name="shizuku_types_later">%1$s選択は保持され、それが変われば完全に適用される。</string>
+    <string name="shizuku_types_by_at">Androidが拒否したため、モデムを直接設定した。端末再起動まで有効。</string>
+
+    <string name="shizuku_search_refused">無線がロックを拒否した。</string>
+    <string name="shizuku_search_refused_long">無線がロックを拒否した。この端末では%1$dバンド以下なら動作する場合がある。</string>
+    <string name="shizuku_search_not_started">テレフォニーはロックを無線に渡せなかった。</string>
+    <string name="shizuku_search_unanswered">無線が応答しなかった: Androidからのロックを一切受け付けない可能性がある。</string>
+    <string name="shizuku_no_such_bands">この端末にはロックできる%1$sバンドがない。</string>
+    <string name="shizuku_nr_too_many">この端末はロックでNRバンドを最大%1$dまで受け付ける。</string>
+    <string name="shizuku_needs_cell">この端末は、セルのいずれかが見えている間だけ%1$sバンドをロックできる。セルリストに現れるのを待って再試行。</string>
+    <string name="shizuku_no_gsm_1800">この端末の無線はGSM 1800を指定できないため、1800のみへのロックを拒否する。</string>
+    <string name="shizuku_gsm_1800_alone">この端末の無線はバンドロックからGSM 1800を外すため、1800のみにロックできない。</string>
+    <!-- %1$s: the GSM bands locked, such as «900» or «850 and 900». -->
+    <string name="shizuku_gsm_1800_left_out">この端末の無線はバンドロックからGSM 1800を外すため、ロックは%1$sのみ保持する。</string>
+    <string name="shizuku_gsm_1800_off">バンドロック中はGSM 1800がオフ: この端末の無線は渡されたバンドからそれを外す。«すべてクリア»で復帰を求めるが、rootなしではオフのままの端末もある。</string>
+    <string name="shizuku_gsm_1800_at_risk">2Gまたは3GロックでGSM 1800がオフになる: この端末の無線は渡されたバンドからそれを外す。«すべてクリア»で復帰を求めるが、rootなしではオフのままの端末もある。</string>
+    <string name="shizuku_gsm_1800_stays_off">GSM 1800はモデムでオフ。この端末の無線はすべてのバンドリストからそれを外し、解除後もオンに戻さなかったため、rootなしではオンにできない。</string>
+    <string name="shizuku_legacy_bands_note">rootなしではこの端末は2Gまたは3Gロックを完全には取り消せない: その後GSM 1800と2Gまたは3Gがオフのままになる場合がある。Androidのバンドメニュー (下のモデム) の«自動»でSIM 1に戻る。</string>
+    <string name="shizuku_legacy_bands_plain">rootなしではこの端末は2Gまたは3Gロックを完全には取り消せない: その後GSM 1800と2Gまたは3Gが、rootで戻すまでオフのままになる場合がある。</string>
+    <string name="shizuku_band_menu_missing">端末のバンドメニューを開けなかった。</string>
+    <string name="shizuku_android_band_menu">«自動»ですべての2G・3Gバンドが戻る (SIM 1)</string>
+    <string name="shizuku_gsm_1800_stayed_off">GSM 1800はオフのまま: この端末の無線は解除後もそれを含まないバンドリストを保持した。</string>
+    <string name="shizuku_blind_back">端末はこれらのバンドでセルを見つけられなかったため、以前のバンドに戻した。</string>
+    <string name="shizuku_blind_stuck">端末はこれらのバンドでセルを見つけられず、以前のバンドにも戻せなかった。«すべてクリア»で圏内に戻る。</string>
+    <string name="shizuku_bands_left_out">無線は%1$sを含むロックを拒否した。その他のバンドはロック済み。</string>
+    <string name="shizuku_with_channels">この端末はバンドと一緒に見えているチャネルを列挙する必要があるため、ロックはそれらと一緒に送信された。</string>
+    <!-- %1$s: LTE or NR; %2$s: the bands asked for, such as «B7» or «B3 and B7». -->
+    <string name="shizuku_mtk_needs_channel">MediaTekの無線はバンドではなくチャネルをロックし、このネットワークでは%2$sの%1$sチャネルがまだ見えていない。セルのいずれかがセルリストに表示されたら再試行: MediaTekはデータが流れていない間だけ周辺セルを一覧表示する。</string>
+    <!-- %1$s: EARFCN or ARFCN; %2$s: the channels, such as «3025» or «1500 and 3025». -->
+    <string name="shizuku_mtk_channels">MediaTekの無線はバンドではなくチャネルをロックするため、ロックはこのネットワークで見えたチャネルを保持する: %1$s %2$s。</string>
+    <string name="shizuku_mtk_no_nr_lock">無線がNRロックを拒否した: MediaTekの無線はAndroidからLTEロックは受け付けるが、NRは受け付けない。</string>
+    <string name="shizuku_mtk_lock_ignored">MediaTekの無線は%1$sロックを受け付けたが、無線再起動後も端末を%2$sに留めた: この端末ではAndroidから送られたロックに従わないため、ロックを取り消した。rootなしではここでバンドをロックできない。</string>
+    <string name="shizuku_mtk_ignores_locks">この端末のMediaTek無線はAndroidから送られたバンドロックに従わない: 以前のロックでは無線再起動後も端末がそのセルに留まった。rootなしではここでバンドをロックできない。</string>
+    <string name="shizuku_fell_back">バンドのみでは端末が2Gまたは3Gに落ちたため、見えているチャネルと一緒にロックを再送した。今後この端末ではそうなる。</string>
+    <string name="shizuku_band_lock_ignored">Androidは%1$sロックを受け付けたが、端末はまだ%2$sにいる: このモデムはそのようなロックに従わないようだ。</string>
+    <string name="shizuku_samsung_hint">Samsung自身のバンドメニューでできる場合がある。</string>
+    <string name="shizuku_channel_no_band">チャネル%1$dはアプリが知るどのバンドにもない。</string>
+    <string name="shizuku_band_only">この端末の無線はチャネルロックを受け付けない: 代わりにバンド (%1$s) をロック済み。</string>
+    <string name="shizuku_channel_ignored">Androidはロックを受け付けたが、端末はまだ%1$sにいる: このモデムはチャネルロックに従わないようだ。</string>
+    <string name="shizuku_old_nr_bands">端末が旧NRバンドに留まる場合は、必要なバンドにNRをロック (最大%1$d): 旧ロックが置き換わる。</string>
+    <string name="shizuku_kept_lock">端末は解除後も旧ロックを保持し、全バンドリストも拒否した。</string>
+    <string name="shizuku_named_every_band">端末は解除後も旧ロックを保持したため、すべてのバンドを再送した。</string>
+    <string name="shizuku_nr_limit">一度に受け付けるNRバンドは%1$dまで。現在オン: %2$s。</string>
+    <string name="shizuku_plmn_not_registered">%1$sに登録できなかった: 圏外か、このSIMを受け付けない。</string>
+    <string name="shizuku_endc_not_now">無線は現在利用できない。</string>
+    <string name="shizuku_endc_error">無線がエラーを返した: EN-DCスイッチがない可能性がある。</string>
+    <string name="shizuku_endc_refused">無線はそれを受け付けなかった。</string>
+    <string name="shizuku_endc_code">無線がエラー%1$dを返した。</string>
+
+    <string name="shizuku_reboot_radio">無線はモデムを再起動しなかったため、SIMの無線をオフ・オンした。</string>
+    <string name="shizuku_radio_restarted">変更のため無線をオフ・オンした。</string>
+    <string name="shizuku_radio_not_restarted">無線をオフ・オンできなかった (%1$s): 機内モードを切り替えて変更を適用。</string>
+    <string name="shizuku_no_sim_radio">このAndroidは1つのSIMの無線を切り替えられない。</string>
+    <string name="shizuku_sim_radio_off">このSIMの無線はオフ。</string>
+    <string name="shizuku_radio_not_on">SIMの無線がオンに戻らなかった。</string>
+
+    <string name="shizuku_usage_refused">Androidは使用設定を保持しなかった。</string>
+    <string name="shizuku_samsung_no_mode">この端末はアプリによる5Gモード変更を許可しない。</string>
+    <string name="shizuku_samsung_data_sim">この端末では5GモードはモバイルデータSIMのみに設定される: 先にモバイルデータをこのSIMに移す。</string>
+    <string name="shizuku_samsung_mode_refused">Samsungのテレフォニーはその5Gモードを受け付けなかった。</string>
+    <string name="shizuku_samsung_menu_denied">Samsungは自社アプリのみにバンドメニューを開かせる。</string>
+    <string name="shizuku_samsung_menu_missing">Samsungバンドメニューがこの端末で見つからなかった。</string>
+
+    <string name="shizuku_mtk_bands_off">モデムは%1$sをオンにしなかった。</string>
+    <string name="shizuku_mtk_kept_off">このネットワークではモデムはロックなしでも%1$sをオフに保つため、リストから外す。</string>
+    <string name="shizuku_mtk_one_pci">MediaTekは1つのPCIにロックする: %1$dを使用。</string>
+    <string name="shizuku_unisoc_unreadable">モデムは%1$sにバンドを報告しなかった。応答: %2$s</string>
+    <string name="shizuku_unisoc_unsettable">このモデムのバンドロックは%1$sを保持できない。</string>
+    <string name="shizuku_unisoc_kept">モデムは新しいバンドを受け付けたが、無線再起動後も旧バンドを使用する。</string>
+</resources>

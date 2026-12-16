@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Password-protected modem log links on efira.app (links/MlogLink.kt, MlogLinkSheet.kt). -->
+<resources>
+    <string name="mlog_link">efira.appのリンク</string>
+    <string name="mlog_link_title">efira.appのリンク</string>
+    <string name="mlog_link_about">リンクとパスワードを持つ人は誰でも、地図を含めこのログをefira.appで見て、ダウンロードできる。パスワードはリンクとは別に送ること。</string>
+    <!-- What is uploaded: the anonymous copy, or the log as recorded. -->
+    <string name="mlog_link_goes_anonymous">匿名コピーをアップロードする。</string>
+    <string name="mlog_link_goes_recorded">匿名ではない、記録そのままのログをアップロードする。GPS軌跡、IMSI、IMEI、電話番号なども含まれる。</string>
+    <!-- How long efira.app keeps the link before deleting it. -->
+    <string name="mlog_link_keep">保持期間</string>
+    <string name="mlog_link_keep_1h">1時間</string>
+    <string name="mlog_link_keep_12h">12時間</string>
+    <string name="mlog_link_keep_day">1日</string>
+    <string name="mlog_link_keep_week">7日</string>
+    <string name="mlog_link_keep_14d">14日</string>
+    <string name="mlog_link_password">パスワード</string>
+    <string name="mlog_link_password_short">4文字以上</string>
+    <string name="mlog_link_upload">リンクを作成</string>
+    <string name="mlog_link_sending">送信中 %1$d %%</string>
+    <string name="mlog_link_checking">efira.appが読み取り中…</string>
+    <string name="mlog_link_cancel">キャンセル</string>
+    <string name="mlog_link_made">%1$sまで有効。削除できるのはこのアプリのみ。</string>
+    <string name="mlog_link_share">リンクを共有</string>
+    <string name="mlog_link_copy_password">パスワードをコピー</string>
+    <string name="mlog_link_password_copied">パスワードをコピーした</string>
+    <string name="mlog_link_delete">リンクを削除</string>
+    <string name="mlog_link_deleted">efira.appから削除した</string>
+    <string name="mlog_link_failed">リンクを作成できなかった: %1$s</string>
+    <string name="mlog_link_delete_failed">削除できなかった: %1$s</string>
+    <string name="mlog_link_opening">efira.appからログを開いている…</string>
+    <string name="mlog_links_group">efira.app上</string>
+    <string name="mlog_link_until">%1$sまで</string>
+    <string name="mlog_link_copy">リンクをコピー</string>
+    <string name="mlog_link_copied">リンクをコピーした</string>
+    <string name="mlog_link_open">efira.appで開く</string>
+    <string name="mlog_link_delete_confirm">「%1$s」をefira.appから削除する？リンクを持つ人は誰でも開けなくなる。</string>
+    <string name="mlog_link_password_note">アプリはパスワードを保持しない。忘れたら新しいリンクを作成。</string>
+    <!-- Why efira.app refused the log (MlogLink); shown after "Could not make the link:". -->
+    <string name="mlog_link_refused_size">efira.appは64 MBまでのログを受け付ける</string>
+    <string name="mlog_link_refused_closed">efira.appがログを閉じた。ページで開き直すこと</string>
+    <string name="mlog_link_refused_not_log">efira.app: モデムログではない</string>
+    <string name="mlog_link_refused_unread">efira.appはこのログを読み取れなかった</string>
+    <string name="mlog_link_refused_often">efira.appは1分に数件のログしか受け付けない。後で再試行</string>
+    <string name="mlog_link_refused_busy">efira.appは混雑中。1分ほど待って再試行</string>
+    <string name="mlog_link_refused_big">efira.app: ログが大きすぎる</string>
+    <string name="mlog_link_unreadable">ログを読み取れない</string>
+    <string name="mlog_link_shorter">ログが短くなった</string>
+    <!-- Errors for any efira.app link (MlogLink, ComboLink): the server's message or HTTP code, or no link. -->
+    <string name="efira_link_refused">efira.app: %1$s</string>
+    <string name="efira_link_no_link">efira.app: 応答にリンクがない</string>
+</resources>

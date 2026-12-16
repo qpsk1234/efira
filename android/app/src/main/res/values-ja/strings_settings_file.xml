@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings backup (SettingsFile). -->
+<resources>
+    <string name="settings_file_title">バックアップ</string>
+    <string name="settings_file_export">設定をエクスポート</string>
+    <string name="settings_file_export_hint">カスタマイズ、設定、ロックのテンプレート、速度テストのサーバー、スクリプトを1ファイルに。</string>
+    <string name="settings_file_export_line">バックアップとして、または別の端末を同じ設定にするため。</string>
+    <string name="settings_file_import">設定をインポート</string>
+    <string name="settings_file_import_hint">この端末や別の端末でエクスポートしたファイルから。</string>
+    <string name="settings_file_save">ファイルに保存</string>
+    <string name="settings_file_share">共有</string>
+    <string name="settings_file_saved">設定を保存した</string>
+    <string name="settings_file_failed">エクスポートできなかった: %1$s</string>
+    <string name="settings_file_file_bad">Efiraの設定ファイルではない</string>
+    <string name="settings_file_import_note">選んだ部分が現在の設定を置き換える。その後Efiraが再起動する。</string>
+    <string name="settings_file_import_busy">速度テストかスクリプトが実行中。終わってからインポートすること。インポート時にEfiraが再起動する。</string>
+
+    <string name="settings_file_part_customization">カスタマイズ</string>
+    <string name="settings_file_part_customization_hint">モデムページの見た目: 形式、表、CA マトリクス、チャート、リスト、色の範囲、SIMごとの設定、ページ順</string>
+    <string name="settings_file_part_settings">設定</string>
+    <string name="settings_file_part_settings_hint">テーマ、地図、モデム読み取り、位置情報、プライバシー、アップデート、TDDフレーム</string>
+    <string name="settings_file_part_forcing">ロックのテンプレート</string>
+    <string name="settings_file_part_forcing_hint">ロックのテンプレート</string>
+    <string name="settings_file_part_speedtest">速度テスト</string>
+    <string name="settings_file_part_speedtest_hint">追加したサーバーとテストのオプション</string>
+    <string name="settings_file_part_scripts">スクリプト</string>
+    <string name="settings_file_part_scripts_hint">結果を除くスクリプト</string>
+    <plurals name="settings_file_templates">
+        <item quantity="one">テンプレート%d件</item>
+        <item quantity="other">テンプレート%d件</item>
+    </plurals>
+    <plurals name="settings_file_servers">
+        <item quantity="one">サーバー%d件</item>
+        <item quantity="other">サーバー%d件</item>
+    </plurals>
+    <plurals name="settings_file_scripts">
+        <item quantity="one">スクリプト%d件</item>
+        <item quantity="other">スクリプト%d件</item>
+    </plurals>
+
+    <!-- Import (ImportSheet): what each part of a file would change. -->
+    <string name="settings_file_apply_title">この設定を適用する？</string>
+    <string name="settings_file_apply_go">適用して再起動</string>
+    <string name="settings_file_no_changes">変更なし: すでにこの設定</string>
+    <string name="settings_file_all_same">ここではすでにこの設定になっている。</string>
+    <string name="settings_file_area_size">ページサイズ</string>
+    <string name="settings_file_area_reading">モデム読み取り</string>
+    <string name="settings_file_area_location">位置情報</string>
+    <string name="settings_file_area_tdd">TDDフレーム</string>
+    <string name="settings_file_area_other">その他</string>
+    <string name="settings_file_area_sim">SIM %1$d の設定</string>
+    <string name="settings_file_area_test_options">テストのオプション</string>
+    <plurals name="settings_file_replaces_scripts">
+        <item quantity="one">スクリプト%d件を置き換える</item>
+        <item quantity="other">スクリプト%d件を置き換える</item>
+    </plurals>
+
+    <!-- Reset (ResetSheet): to the copy saved before the last import or reset, or to defaults. -->
+    <string name="settings_file_reset">設定をリセット</string>
+    <string name="settings_file_reset_hint">前回のインポート前の状態、または新規インストール時の状態に戻す。</string>
+    <string name="settings_file_reset_line">現在の設定は保持されるため、リセットも取り消せる。</string>
+    <string name="settings_file_before">前の状態に戻す</string>
+    <string name="settings_file_before_title">前の状態に戻す？</string>
+    <string name="settings_file_before_go">戻して再起動</string>
+    <string name="settings_file_before_import">%1$sのインポート前までの状態</string>
+    <string name="settings_file_before_reset">%1$sのリセット前までの状態</string>
+    <string name="settings_file_before_restore">%1$sに戻す前までの状態</string>
+    <string name="settings_file_or_defaults">または新規インストール時の状態:</string>
+    <string name="settings_file_already_default">すでに既定値</string>
+    <string name="settings_file_all_default">ここはすべて新規インストール時の状態。</string>
+    <string name="settings_file_reset_note">選んだ部分が既定値にリセットされる。ログ、セルファイル、モデムのバックアップは残る。その後Efiraが再起動する。</string>
+    <string name="settings_file_reset_busy">速度テストかスクリプトが実行中。終わってからリセットすること。リセット時にEfiraが再起動する。</string>
+    <string name="settings_file_reset_go">リセットして再起動</string>
+    <string name="settings_file_reset_starters">スターターのものが戻る</string>
+    <plurals name="settings_file_reset_scripts">
+        <item quantity="one">スクリプト%d件を削除</item>
+        <item quantity="other">スクリプト%d件を削除</item>
+    </plurals>
+
+    <!-- Share links (links/ShareLink.kt): efira.app/settings/<id>, efira.app/scripts/<id>. -->
+    <string name="settings_file_link">efira.appのリンク</string>
+    <string name="settings_file_link_note">リンクを持つ人は誰でも内容を見られる。Efiraは変更前に確認する。</string>
+    <string name="settings_file_link_failed">リンクを作成できなかった: %1$s</string>
+    <string name="settings_file_link_opening">リンクを開いている…</string>
+    <string name="settings_file_link_open_failed">リンクを開けなかった: %1$s</string>
+    <string name="script_share_link">efira.appのリンク</string>
+    <string name="script_share_link_hint">リンクを持つ人は誰でも見られるページ。Efiraは追加前にスクリプトを表示する。</string>
+</resources>

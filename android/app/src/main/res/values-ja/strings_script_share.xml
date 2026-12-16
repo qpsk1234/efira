@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Scripts»: scripts shared (ScriptShareSheet) and taken in from a file or another app. -->
+<resources>
+    <string name="script_share_one">スクリプトを共有</string>
+    <plurals name="script_share_many">
+        <item quantity="one">スクリプト%d件を共有</item>
+        <item quantity="other">スクリプト%d件を共有</item>
+    </plurals>
+    <string name="script_share_file">ファイル</string>
+    <string name="script_share_file_hint">チャット、メール、ドライブ用の .json ファイル。別の端末のEfiraで開くと、スクリプトに入る。</string>
+    <string name="script_share_message">メッセージ</string>
+    <string name="script_share_message_hint">同じ内容をテキストで。別の端末でコピーして、スクリプトページで「貼り付け」をタップ。</string>
+    <string name="script_share_copy">コピー</string>
+    <string name="script_share_copy_hint">クリップボードへ。スクリプトページで貼り付け用。</string>
+    <string name="script_share_too_long">長すぎる</string>
+    <string name="script_share_failed">共有できなかった: %1$s</string>
+    <plurals name="script_copied_many">
+        <item quantity="one">スクリプト%d件をコピーした</item>
+        <item quantity="other">スクリプト%d件をコピーした</item>
+    </plurals>
+    <string name="script_open_file">ファイルを開く</string>
+    <string name="script_file_bad">このファイルにスクリプトがない</string>
+    <string name="script_added_one">スクリプト「%1$s」を追加した</string>
+    <plurals name="script_added_many">
+        <item quantity="one">スクリプト%d件を追加した</item>
+        <item quantity="other">スクリプト%d件を追加した</item>
+    </plurals>
+    <!-- Scripts handed over from outside (a file opened with the app, a link): shown before they are added (AddScriptsSheet). -->
+    <string name="script_add_one">このスクリプトを追加する？</string>
+    <plurals name="script_add_many">
+        <item quantity="one">スクリプト%d件を追加する？</item>
+        <item quantity="other">スクリプト%d件を追加する？</item>
+    </plurals>
+    <string name="script_add_note">自分のスクリプトの後に追加される。開始するまで何も実行されない。</string>
+    <string name="script_add_cancel">キャンセル</string>
+    <string name="script_add_go">追加</string>
+</resources>
