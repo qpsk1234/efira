@@ -419,6 +419,75 @@ class SdmDecodeTest {
         assertNull(diag.nr[1].ulArfcn)
     }
 
+    /**
+     * NR-DC in SA, as a Pixel 10 Pro Fold logged it (2026-12-16): the MCG's n28 PCell and n3 SCell (index 1) from
+     * 43/35, beside an n257 group (PSCell index 8, SCells 9–11) named only by its configurations (55, 0xF2 42 with
+     * count 3 and group 1) and metric 13's set-up cells. 55 gives no PCI, so the PSCell's is unknown here; one
+     * SCell is measured as a neighbour (32), the others are not.
+     */
+    @Test
+    fun saSecondaryGroupFromItsConfigurations() {
+        val pscellConfig = Out().u32(55).u32(100).u32(100).u32(1).u32(120).u32(3).u32(2_071_671).u32(2_071_671).bytes()
+        val scellConfig = Out().u32(42).u8(3).u8(1).apply {
+            for ((index, pci, arfcn) in listOf(Triple(9, 848, 2_070_015), Triple(10, 850, 2_073_327), Triple(11, 851, 2_074_983))) {
+                u16(index).u16(257).u16(pci).u16(100).u16(0).u16(1).u16(120).u16(0).u32(0).u32(arfcn)
+            }
+        }.bytes()
+        assertEquals(listOf(9, 10, 11), SdmDecode.scellConfigs(SdmDecode.Bytes(scellConfig)).map { it.index })
+        assertEquals(listOf(257, 257, 257), SdmDecode.scellConfigs(SdmDecode.Bytes(scellConfig)).map { it.band })
+        val measured = Out().u32(32).u32(1).u8(1).u32(2_070_015).u32(120).u32(848)
+            .u32(-9_000).u32(-1_100).u32(500).u32(-7_000).u8(7).apply { repeat(20) { u8(0) } }.u32(257).bytes()
+        fun mac(setup: Set<Int>): ByteArray {
+            val rates = mapOf(1 to (0 to 50_000), 8 to (31_330 to 368_141), 10 to (1_000 to 0))
+            val out = Out().u32(13).u32(42_330).u32(518_141).u32(10_000).u32(100_000)
+            repeat(9) { out.u8(0) } // index 0's record: the primary cell's rates are at 12/16
+            for (index in 1..11) {
+                if (index in setup) out.u8(1).u32(rates[index]?.first ?: 0).u32(rates[index]?.second ?: 0)
+                else repeat(9) { out.u8(0) }
+            }
+            return out.bytes()
+        }
+        fun read(setup: Set<Int>) = (SdmDecode.reading(
+            SdmRaw(1_000L, 900, listOf(SdmSimRaw(0, 3, "Test", true, sa().sims.single().items + mapOf(
+                SdmRaw.key(0x81, 55) to item(pscellConfig, age = 30_000),
+                SdmRaw.key(0x82, 42) to item(scellConfig, age = 30_000),
+                SdmRaw.key(0x81, 32) to item(measured),
+                SdmRaw.key(0x81, 13) to item(mac(setup)),
+            )))),
+            sdm,
+        ) as Reading.Cells).snapshot.sims.single()
+
+        val sim = read(setOf(1, 8, 9, 10, 11))
+        assertEquals(NetworkMode.NR_SA, sim.mode)
+        assertEquals(
+            listOf(372750 to 586, 2_071_671 to null, 2_070_015 to 848, 2_073_327 to 850, 2_074_983 to 851),
+            sim.secondary.map { it.arfcn to it.pci },
+        )
+        assertEquals(listOf(3, 257, 257, 257, 257), sim.secondary.map { it.band })
+        assertEquals(listOf(25_000, 100_000, 100_000, 100_000, 100_000), sim.secondary.map { it.bandwidthKhz })
+        assertEquals(-90.0, sim.secondary[2].rsrp!!, 1e-9)
+        assertEquals(7, sim.secondary[2].beam)
+        // The measured SCell is not listed again as a neighbour.
+        assertEquals(listOf(737), sim.neighbours.map { it.pci })
+
+        val nr = sim.diag!!.nr
+        assertEquals(listOf(424, 586, -1, 848, 850, 851), nr.map { it.pci })
+        assertEquals(listOf(false, false, true, true, true, true), nr.map { it.scg })
+        assertEquals(listOf(false, false, true, false, false, false), nr.map { it.pscell })
+        assertEquals(100, nr[2].bandwidthMhz)
+        assertEquals(120, nr[2].scsKhz)
+        assertEquals(2_071_671L, nr[2].dlArfcn)
+        assertEquals(368.141, nr[2].dlMacMbps!!, 1e-9)
+        assertEquals(31.33, nr[2].ulMbps!!, 1e-9)
+        assertEquals(1.0, nr[4].ulMbps!!, 1e-9)
+
+        // Released: 55 and 42 are held, but 13 no longer marks the group set up, so no ghost carriers.
+        val released = read(setOf(1))
+        assertEquals(listOf(586), released.secondary.map { it.pci })
+        assertEquals(listOf(424, 586), released.diag!!.nr.map { it.pci })
+        assertTrue(released.diag!!.nr.none { it.scg })
+    }
+
     @Test
     fun saKeepsOnlyTheCellsRrcHasNow() {
         // One serving cell in RRC (idle): the SCell's leftover record and its still-measured carrier are not
@@ -1251,6 +1320,44 @@ class SdmDecodeTest {
         val v31 = SdmDecode.nrScheduledUpCarriers(SdmDecode.Bytes(Out().u32(1_000).bytes() + upPrimary.bytes() + tiny.bytes()), sdm)
         assertEquals(30.0, v31[0]!!.up!!.mbps!!, 1e-9)
         assertEquals(0.0, v31[1]!!.up!!.mbps!!, 1e-12)
+    }
+
+    /**
+     * Helper v43: eight PHY carriers, for NR-DC (2 + 4). Item 8 carries six downlink carriers (the SCG SCells past
+     * the old four); item 10 keeps the v31/v32 layout for carriers 0…3 and appends 4…7 after it, byte counts too.
+     */
+    @Test
+    fun nrCarriersBeyondFour() {
+        fun down(assignments: Int, rbs: Int, kbit: Int, rank: Int): ByteArray {
+            val out = Out().u32(assignments).u32(assignments * rbs).u32(assignments * 16)
+            listOf(0, 0, assignments, 0, 0).forEach { out.u32(it) }
+            return out.u32(assignments).u32(assignments * 2).u32(0).u32(kbit).u32(rank).bytes()
+        }
+        val item8 = Out().u32(1_000).bytes() + down(1_000, 260, 900_000, 4) + down(1_000, 100, 300_000, 2) +
+            down(4_000, 65, 500_000, 2) + down(4_000, 65, 510_000, 2) + down(4_000, 65, 520_000, 1) +
+            down(4_000, 65, 530_000, 1)
+        val carriers = SdmDecode.nrScheduledCarriers(SdmDecode.Bytes(item8))
+        assertEquals(6, carriers.size)
+        assertEquals(260.0, carriers[0]!!.rbs!!, 1e-9)
+        assertEquals(530.0, carriers[5]!!.mbps!!, 1e-9)
+        assertEquals(65.0, carriers[5]!!.rbs!!, 1e-9)
+        assertEquals(listOf(4, 2, 2, 2, 1, 1), SdmDecode.nrCarrierRanks(SdmDecode.Bytes(item8)))
+
+        val none = ByteArray(144)
+        val scgUp = upCarrier(100, 100, 100, 100 * 30, 8_000, 8_000, 100, 100 * 180, 1, listOf(0, 0, 100, 0, 0),
+            listOf(9, 9 * 18, 0, 0, 0, 0), mapOf(12 to 100))
+        // Carriers 0…3 and their byte counts as v32, then carriers 4…7 (only 5 sends) and their byte counts.
+        val item10 = Out().u32(1_000).bytes() + upPrimary.bytes() + none + none + none +
+            Out().u32(3_750_000).u32(3_375_000).bytes() + ByteArray(24) +
+            none + scgUp.bytes() + none + none +
+            ByteArray(8) + Out().u32(1_000_000).u32(1_000_000).bytes()
+        val up = SdmDecode.nrScheduledUpCarriers(SdmDecode.Bytes(item10), sdm)
+        assertEquals(8, up.size)
+        assertEquals(30.0, up[0]!!.up!!.mbps!!, 1e-9)
+        assertNull(up[4])
+        assertEquals(30.0, up[5]!!.up!!.rbs!!, 1e-9)
+        assertEquals(8.0, up[5]!!.up!!.mbps!!, 1e-9)
+        assertEquals(18.0, up[5]!!.power!!.pusch!!, 1e-9)
     }
 
     /**

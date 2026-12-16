@@ -39,23 +39,58 @@ fun ResolvedSim.withNrBands(frame: NrFrame?): ResolvedSim {
 /**
  * Marks NR-DC's secondary cell group among the SIM's NR carriers on SA ([com.efira.app.modem.qc.DiagNrCarrier.scg],
  * [com.efira.app.modem.qc.DiagNrCarrier.pscell]). Qualcomm names the group's carriers (B825's second list), MediaTek
- * only its SpCell, Shannon none; so a carrier also counts as the group's where it is a cell of the SCG RRC configured
- * ([NrFrame.secondary]: PSCell, SCells), by PCI and SSB channel where RRC gave one. The PSCell is the group's carrier
- * matching the PCI of the SpCell set by RRC's sync, and its SSB channel where the sync names one (the group's carriers
- * may share a PCI). Without RRC (anonymized logs zero the SCG) only what the modem named stays marked, and no PSCell.
- * EN-DC's leg ([NrFrame.nrdc] false) is no second NR group: nothing is marked from it.
+ * only its SpCell, Shannon the group from its configurations but not the PSCell's PCI; so a carrier also counts as
+ * the group's where it is a cell of the SCG RRC configured ([NrFrame.secondary]: PSCell, SCells), by PCI and SSB
+ * channel where RRC gave one. The PSCell is the group's carrier matching the PCI of the SpCell set by RRC's sync,
+ * and its SSB channel where the sync names one (the group's carriers may share a PCI); a Shannon PSCell with no PCI
+ * yet takes the sync's, and a group carrier known by its DL channel takes RRC's SSB channel. Without RRC
+ * (anonymized logs zero the SCG) only what the modem named stays marked. EN-DC's leg ([NrFrame.nrdc] false) is no
+ * second NR group: nothing is marked from it.
  */
 fun ResolvedSim.withPscell(frame: NrFrame?): ResolvedSim {
     val diag = sim.diag ?: return this
     val group = frame?.secondary?.takeIf { it.nrdc } ?: return this
     if (sim.mode != NetworkMode.NR_SA && primary?.cell?.rat != Rat.NR) return this
     fun com.efira.app.modem.qc.DiagNrCarrier.isCell(pci: Int?, ssb: Long?) = pci != null && this.pci == pci && (ssb == null || arfcn == ssb)
-    val cells = listOf(group.pci to group.ssbArfcn) + group.scells.values.map { it.pci to it.ssbArfcn }
-    val grouped = diag.nr.map { c -> if (c.scg || c.pcell == true || cells.none { (pci, ssb) -> c.isCell(pci, ssb) }) c else c.copy(scg = true) }
-    val at = grouped.indexOfFirst { it.scg && it.isCell(group.pci, group.ssbArfcn) }
-    val nr = if (at < 0 || grouped[at].pscell) grouped else grouped.mapIndexed { index, carrier -> if (index == at) carrier.copy(pscell = true) else carrier }
-    if (nr.indices.all { nr[it] === diag.nr[it] }) return this
-    return ResolvedSim(sim.copy(diag = diag.copy(nr = nr)), operator, primary, secondary, neighbours)
+    /** Whether the carrier's bandwidth holds RRC's SSB channel (its own channel may be the DL centre). */
+    fun com.efira.app.modem.qc.DiagNrCarrier.holds(ssb: Long?): Boolean {
+        if (ssb == null || arfcn == ssb || dlArfcn == ssb) return true
+        val width = bandwidthMhz ?: return false
+        return kotlin.math.abs(nrArfcnMhz(ssb.toInt()) - nrArfcnMhz((dlArfcn ?: arfcn).toInt())) <= width / 2.0
+    }
+    val told = listOf(group.pci to group.ssbArfcn) + group.scells.values.map { it.pci to it.ssbArfcn }
+    val grouped = diag.nr.map { c ->
+        if (c.pcell == true) return@map c
+        val cell = if (c.pscell && c.pci < 0) {
+            (group.pci to group.ssbArfcn).takeIf { c.holds(it.second) }
+        } else {
+            told.firstOrNull { (pci, ssb) -> c.isCell(pci, ssb) || (c.scg && pci != null && c.pci == pci && c.holds(ssb)) }
+        } ?: return@map c
+        c.copy(scg = true, pci = cell.first ?: c.pci, arfcn = cell.second ?: c.arfcn)
+    }
+    val exact = grouped.indexOfFirst { it.scg && it.isCell(group.pci, group.ssbArfcn) }
+    val at = if (exact >= 0) exact else grouped.indexOfFirst { it.scg && it.pscell && it.pci == group.pci }
+    val nr = if (at < 0) grouped else grouped.mapIndexed { index, carrier ->
+        when {
+            index == at -> if (carrier.pscell) carrier else carrier.copy(pscell = true)
+            carrier.pscell -> carrier.copy(pscell = false)
+            else -> carrier
+        }
+    }
+    // The serving cells follow a filled PCI or SSB channel, so the table can mark the PSCell.
+    val renamed = diag.nr.zip(nr).filter { (old, new) -> old.pci != new.pci || old.arfcn != new.arfcn }
+    fun RadioCell.renamed(): RadioCell {
+        if (rat != Rat.NR || role != CellRole.SECONDARY) return this
+        val (old, new) = renamed.firstOrNull { (old, _) -> arfcn?.toLong() == old.arfcn && pci == old.pci.takeIf { it >= 0 } } ?: return this
+        return copy(pci = new.pci.takeIf { it >= 0 }, arfcn = new.arfcn.toInt())
+    }
+    val cells = sim.cells.map { it.renamed() }
+    val second = secondary.map { resolved ->
+        val cell = resolved.cell.renamed()
+        if (cell === resolved.cell) resolved else ResolvedCell(cell, resolved.azimuth, resolved.file)
+    }
+    if (nr.indices.all { nr[it] === diag.nr[it] } && cells.indices.all { cells[it] === sim.cells[it] }) return this
+    return ResolvedSim(sim.copy(cells = cells, diag = diag.copy(nr = nr)), operator, primary, second, neighbours)
 }
 
 /**

@@ -70,6 +70,37 @@ class NrBandsTest {
         assertEquals(listOf(false, false, false, false), grouped(NrFrame(secondary = scg.copy(nrdc = false)), scg = false).map { it.scg })
     }
 
+    /**
+     * Shannon names NR-DC's group from its configurations but not the PSCell's PCI (-1): RRC's sync fills it, in
+     * the carriers and the serving cells alike, so the table can mark the PSCell.
+     */
+    @Test
+    fun thePscellsPciFromRrcWhereTheModemGivesNone() {
+        val nr = listOf(
+            """{"cc":0,"pcell":true,"pci":103,"arfcn":640608,"band":78}""",
+            """{"cc":1,"pcell":false,"pci":-1,"arfcn":2071671,"dl_arfcn":2071671,"band":257,"bw":100,"scg":true}""",
+            """{"cc":2,"pcell":false,"pci":848,"arfcn":2070015,"band":257,"scg":true}""",
+        )
+        val diag = com.efira.app.modem.qc.DiagStats.parse(org.json.JSONObject("""{"ok":true,"ms":1000,"carriers":[],"nr":[${nr.joinToString(",")}]}"""))
+        // The modem marked the PSCell itself; only its PCI is missing.
+        val marked = diag.copy(nr = diag.nr.mapIndexed { index, carrier -> if (index == 1) carrier.copy(pscell = true) else carrier })
+        val serving = RadioCell(rat = Rat.NR, role = CellRole.PRIMARY, pci = 103, arfcn = 640608, band = 78)
+        val group = listOf(
+            RadioCell(rat = Rat.NR, role = CellRole.SECONDARY, pci = null, arfcn = 2_071_671, band = 257),
+            RadioCell(rat = Rat.NR, role = CellRole.SECONDARY, pci = 848, arfcn = 2_070_015, band = 257),
+        )
+        val sim = SimRadio(1, 0, "Test", NetworkMode.NR_SA, listOf(serving) + group, diag = marked)
+        val frame = NrFrame(secondary = NrFrame(
+            pci = 849, ssbArfcn = 2_071_671, nrdc = true,
+            scells = mapOf(9 to NrDuplexing(257, emptyList(), pci = 848, ssbArfcn = 2_070_015)),
+        ))
+        val after = ResolvedSim(sim, null, ResolvedCell(serving, null), group.map { ResolvedCell(it, null) }, emptyList()).withPscell(frame)
+        assertEquals(listOf(103, 849, 848), after.sim.diag!!.nr.map { it.pci })
+        assertEquals(listOf(false, true, false), after.sim.diag!!.nr.map { it.pscell })
+        assertEquals(listOf(849, 848), after.sim.secondary.map { it.pci })
+        assertEquals(listOf(849, 848), after.secondary.map { it.cell.pci })
+    }
+
     @Test
     fun theBandRrcGaveTheFrequency() {
         val frame = NrFrame(ssbCarriers = mapOf(2_074_267L to SsbCarrier(240, 261)))

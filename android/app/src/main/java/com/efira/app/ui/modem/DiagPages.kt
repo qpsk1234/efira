@@ -101,6 +101,9 @@ internal fun nrCarriers(sim: ResolvedSim): List<DiagNrCarrier> {
 
 internal fun nrTitle(carrier: DiagNrCarrier, index: Int) = if (carrier.pcell == true) "PCell" else "SCell $index"
 
+/** An NR carrier's PCI as shown; null while the modem has not named it (Shannon's NR-DC PSCell, PCI -1). */
+private fun nrPci(carrier: DiagNrCarrier): String? = carrier.pci.takeIf { it >= 0 }?.let { hideId(it) }
+
 /** Like [nrTitle], but NR-DC's secondary-group SpCell ([DiagNrCarrier.pscell]) is "PSCell", not an SCell. */
 internal fun nrTitles(list: List<DiagNrCarrier>): List<String> {
     val pscell = list.indexOfFirst { it.pscell }
@@ -267,13 +270,13 @@ internal fun DataMetricsPage(sim: ResolvedSim, history: List<Sample>, problem: S
             val highlights = LocalHighlights.current.at(HighlightPlace.MATRIX)
             fun nrInk(carrier: DiagNrCarrier, base: Color) = highlights.tint(base, Highlights.nrBand(carrier.band), Highlights.nrArfcn(carrier.arfcn))
             fun lteInk(carrier: DiagCarrier, base: Color) = highlights.tint(base, Highlights.lteBand(carrier.band), Highlights.earfcn(carrier.earfcn))
-            for (carrier in nr) Way("N", "${carrier.arfcn}/${hideId(carrier.pci)}", nrWayBand(carrier), carrier.mbps, carrier.bler, nrInk(carrier, ModemInk.nr), Rat.NR)
+            for (carrier in nr) Way("N", "${carrier.arfcn}/${nrPci(carrier) ?: "–"}", nrWayBand(carrier), carrier.mbps, carrier.bler, nrInk(carrier, ModemInk.nr), Rat.NR)
             for (carrier in list) Way("E", carrier.earfcn?.let { "$it/${hideId(carrier.pci)}" }, wayBand(carrier.band?.toString(), carrier.bandwidthMhz), carrier.mbps, carrier.bler, lteInk(carrier, ModemInk.lte))
             PartLine()
             WayTitles("Uplink Cell")
             val up = ModemInk.up
             for (carrier in nrCarriers(sim)) key("N", carrier.scg, carrier.cc) {
-                Reveal(carrier.goesUp) { Way("N", carrier.uplinkArfcn?.toString() ?: "${carrier.arfcn}/${hideId(carrier.pci)}", nrWayBand(carrier), carrier.ulMbps ?: 0.0, carrier.ulBler, nrInk(carrier, up), Rat.NR) }
+                Reveal(carrier.goesUp) { Way("N", carrier.uplinkArfcn?.toString() ?: "${carrier.arfcn}/${nrPci(carrier) ?: "–"}", nrWayBand(carrier), carrier.ulMbps ?: 0.0, carrier.ulBler, nrInk(carrier, up), Rat.NR) }
             }
             for (carrier in list) key("E", carrier.slot) {
                 Reveal(carrier.goesUp) { Way("E", uplinkEarfcn(carrier)?.toString(), wayBand(carrier.band?.toString(), carrier.bandwidthMhz), carrier.ulMbps ?: 0.0, carrier.ulBler, lteInk(carrier, up)) }
@@ -554,7 +557,7 @@ internal fun DualConnectivityPage(sim: ResolvedSim, problem: String?) {
         MatrixTitles(listOf("Master", "Secondary"))
         MatrixLine("Technology", 2) { Plain(if (it == 0) "LTE" else "NR", if (it == 1) group else null) }
         Dc("B/W", { Plain(lte?.let(::band)?.let { text -> "B$text" }, anchor) }) { i, c -> Leg(i, nrBand(c)) }
-        Dc("Cell", { Plain(lte?.earfcn?.let { earfcn -> "$earfcn / ${hideId(lte.pci)}" }, anchor) }) { i, c -> Leg(i, "${c.arfcn} / ${hideId(c.pci)}") }
+        Dc("Cell", { Plain(lte?.earfcn?.let { earfcn -> "$earfcn / ${hideId(lte.pci)}" }, anchor) }) { i, c -> Leg(i, "${c.arfcn} / ${nrPci(c) ?: "–"}") }
         Dc("SINR", { LevelBar(Level.SINR, lte?.sinr, lte?.sinr?.let { "${level(it)} dB" }) }) { _, c -> LevelBar(Level.SINR, c.sinr, c.sinr?.let { "${level(it)} dB" }, rat = Rat.NR) }
         Dc("RSRP", { LevelBar(Level.RSRP, lte?.rsrp, lte?.rsrp?.let { "${level(it)} dBm" }) }) { _, c -> LevelBar(Level.RSRP, c.rsrp, c.rsrp?.let { "${level(it)} dBm" }, rat = Rat.NR) }
         Dc("BLER", { LevelBar(Level.BLER, lte?.bler, lte?.bler?.let { "${trim(it)} %" }) }) { _, c -> LevelBar(Level.BLER, c.bler, c.bler?.let { "${trim(it)} %" }, rat = Rat.NR) }
@@ -1397,7 +1400,7 @@ internal fun ConfigPage(
 
 /** A modem NR carrier as a cell of the NR leg, for when no cell is listed for it. */
 private fun legOf(carrier: DiagNrCarrier) = com.efira.app.modem.RadioCell(
-    rat = Rat.NR, role = CellRole.SECONDARY, pci = carrier.pci, arfcn = carrier.arfcn.toInt(),
+    rat = Rat.NR, role = CellRole.SECONDARY, pci = carrier.pci.takeIf { it >= 0 }, arfcn = carrier.arfcn.toInt(),
     band = carrier.band ?: com.efira.app.modem.qc.nrBandForArfcn(carrier.arfcn), bandwidthKhz = carrier.bandwidthMhz?.let { it * 1000 },
     rsrp = carrier.rsrp, rsrq = carrier.rsrq, sinr = carrier.sinr, beam = carrier.ssb,
 )
@@ -1845,7 +1848,7 @@ private fun nrPortsMimo(carrier: DiagNrCarrier): String? =
     if (carrier.csiPorts == null && carrier.rxAntennas == null) null else "${carrier.csiPorts ?: "-"} x ${carrier.rxAntennas ?: "-"}"
 
 private fun nrArfcnPciBeam(carrier: DiagNrCarrier, slash: String = " / "): String =
-    "${carrier.arfcn}$slash${hideId(carrier.pci) ?: "–"}$slash${carrier.ssb ?: "–"}"
+    "${carrier.arfcn}$slash${nrPci(carrier) ?: "–"}$slash${carrier.ssb ?: "–"}"
 
 @Composable
 private fun nrInk(shown: NrShown): Color? = carrierInk(shown.carrier, if (shown.primary) null else carrierInk(shown.index.coerceAtLeast(1)))
@@ -1903,7 +1906,7 @@ private fun NrCaMatrix(
                 val carrier = list[it].carrier
                 if (narrow) {
                     FitPlain(carrier.arfcn.toString(), nrInk(list[it]))
-                    FitPlain("${hideId(carrier.pci) ?: "–"}$slash${carrier.ssb ?: "–"}", nrInk(list[it]))
+                    FitPlain("${nrPci(carrier) ?: "–"}$slash${carrier.ssb ?: "–"}", nrInk(list[it]))
                 } else {
                     FitPlain(nrArfcnPciBeam(carrier, slash), nrInk(list[it]))
                 }

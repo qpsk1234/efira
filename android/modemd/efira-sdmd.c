@@ -60,7 +60,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "42"
+#define VERSION "43"
 #define DM_PORT "/dev/umts_dm0"
 #define DMD_SERVICE "DM-daemon"
 #define IDLE_MS 20000
@@ -632,8 +632,10 @@ static void lte_ul_record(int radio, const uint8_t *b, int len) {
 /* ── The NR scheduler's records, a second at a time ───────────────────── */
 
 /* Carriers the physical layer's records distinguish: byte 4's low four bits are twice the carrier's index there (0 the
- * primary cell; in SA with n28 + n78 + n3, n78 was 2 and n3 4: not the RRC's SCell numbers, the app pairs them). */
-#define NR_CCS 4
+ * primary cell; in SA with n28 + n78 + n3, n78 was 2 and n3 4: not the RRC's SCell numbers, the app pairs them). Eight
+ * from v43: NR-DC (2 + 4 carriers on a Pixel 10 Pro Fold) overflowed four, and the SCG SCells' records were counted
+ * in the totals only, leaving their per-carrier PHY rate, RBs and BLER blank. */
+#define NR_CCS 8
 static int nr_cc(const uint8_t *b) { return (b[4] & 0x0f) >> 1; }
 
 /*
@@ -783,7 +785,7 @@ static int older_widen(const uint8_t *b, int len, uint8_t *wide) {
     int mark = b[4] & 0x0f, place = 0;
     if (mark) {
         if (!older_place[mark] && older_places < NR_CCS - 1) older_place[mark] = (uint8_t)++older_places;
-        place = older_place[mark] ? older_place[mark] : NR_CCS;      /* a fourth SCell's: counted in the total only */
+        place = older_place[mark] ? older_place[mark] : NR_CCS;      /* past the eighth carrier: counted in the total only */
     }
     memcpy(wide, b, 4);
     memset(wide + 4, 0, 8);
@@ -912,21 +914,25 @@ static void sched_turn(int64_t mono) {
          * then grants by MCS (32 halves). v32: after the carriers, each one's bytes sent (retransmissions too) and
          * bytes of new data, exact: an SCell sending a block or two of a few hundred bits a second had 0 kbit, so its
          * rate and bits per RB read as nothing. */
+        /* v43: carriers 4…7 follow the v31/v32 layout whole (the first four blocks and their byte counts), so a
+         * reader of the old layout still reads the first four carriers as before. */
         uint8_t ul[4 + 4 * 36 * NR_CCS + 8 * NR_CCS];
         memset(ul, 0, sizeof ul);
         wr32(ul, span);
         for (int k = 0; k < NR_CCS; k++) {
             const UpCc *c = &s->cc_ul[k];
             const NrPower *p = &nr_power[radio];
-            uint8_t *at = ul + 4 + 4 * 36 * k;
+            uint8_t *at = ul + 4 + (k < 4 ? 4 * 36 * k : 4 * 36 * 4 + 8 * 4 + 4 * 36 * (k - 4));
             uint32_t v[20] = {c->grants, c->sent, c->sent_new, c->rbs, (uint32_t)(c->bits / 1000), (uint32_t)(c->bits_new / 1000),
                               c->powers, (uint32_t)c->power, c->layers, c->mods[0], c->mods[1], c->mods[2], c->mods[3], c->mods[4],
                               p->cc_count[k][0], (uint32_t)p->cc_sum[k][0], p->cc_count[k][1], (uint32_t)p->cc_sum[k][1],
                               p->cc_count[k][2], (uint32_t)p->cc_sum[k][2]};
             for (int i = 0; i < 20; i++) wr32(at + 4 * i, v[i]);
             for (int i = 0; i < 32; i++) { at[80 + 2 * i] = c->mcs[i] & 0xff; at[81 + 2 * i] = c->mcs[i] >> 8; }
-            wr32(ul + 4 + 4 * 36 * NR_CCS + 8 * k, (uint32_t)(c->bits / 8));
-            wr32(ul + 8 + 4 * 36 * NR_CCS + 8 * k, (uint32_t)(c->bits_new / 8));
+            uint8_t *bytes_at = ul + 4 + (k < 4 ? 4 * 36 * 4 + 8 * k
+                                                : 4 * 36 * 4 + 8 * 4 + 4 * 36 * 4 + 8 * (k - 4));
+            wr32(bytes_at, (uint32_t)(c->bits / 8));
+            wr32(bytes_at + 4, (uint32_t)(c->bits_new / 8));
         }
         keep_item((radio << 16) | (0x83 << 8) | 10, ul, sizeof ul);
         memset(s->cc_ul, 0, sizeof s->cc_ul);

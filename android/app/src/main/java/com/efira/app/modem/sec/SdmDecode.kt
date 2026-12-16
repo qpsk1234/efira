@@ -32,6 +32,7 @@ import com.efira.app.modem.qc.QcLogRaw
 import com.efira.app.modem.qc.RachAttemptEnd
 import com.efira.app.modem.qc.RachConfig
 import com.efira.app.modem.qc.RachTrigger
+import com.efira.app.modem.qc.nrBandForArfcn
 import kotlin.math.roundToInt
 
 /**
@@ -130,7 +131,7 @@ object SdmDecode {
     private const val NR_SCG_RRC = 43
     /** NR primary cell configuration (the MCG's, SA): bandwidths, subcarrier spacing, carrier channels. */
     private const val NR_CONFIG = 44
-    /** The same for the SCG's PSCell in NSA (44 is not refreshed then and keeps the SA values). */
+    /** The same for the SCG's PSCell in NSA and NR-DC (44 is the MCG's; in NSA it is not refreshed and keeps SA values). */
     private const val NR_SCG_CONFIG = 55
     private const val NR_RACH = 20
     /** PRACH as sent: configuration index, power (no SIM). */
@@ -147,7 +148,7 @@ object SdmDecode {
     private const val NR_CRNTI = 62
     /** NR RRC state, sent on change. */
     private const val NR_RRC_STATE = 52
-    /** SCell configurations, sent on change: 40 for the MCG (SA), 42 for the SCG (NSA). */
+    /** SCell configurations, sent on change: 40 for the MCG (SA), 42 for the SCG (NSA and NR-DC). */
     private const val NR_SCELL_CONFIG = 40
     /**
      * Interfaces older than 9.00 number these differently (seen on an Exynos 2200, interface 7.00; helper v33+ stores
@@ -756,6 +757,11 @@ object SdmDecode {
                 neighbours = listOfNotNull(item(METRIC, NR_NEIGHBOURS), item(METRIC, NR_OTHER_NEIGHBOURS)),
                 config = configAt43 ?: item(METRIC, NR_CONFIG, fresh = false),
                 scellConfig = item(METRIC2, NR_SCELL_CONFIG, fresh = false).takeIf { !older }, olderScells = olderScells, lenient = older,
+                // NR-DC's SCG is in the NSA items (55 and 0xF2 42), held after release; metric 13's set-up cells say
+                // whether it is up now ([standalone]). An older interface numbers these differently.
+                scgConfig = item(METRIC, NR_SCG_CONFIG, fresh = false).takeIf { !older },
+                scgScellConfig = item(METRIC2, NR_SCG_SCELL_CONFIG, fresh = false).takeIf { !older },
+                macSetup = if (older) emptySet() else mac?.let { macScells(it, nsa = false).map { rate -> rate.index }.toSet() }.orEmpty(),
             )
             if (sa == null && !raw.known) return null
             // The access's timing advance only while on the cell it was made on.
@@ -1357,10 +1363,17 @@ object SdmDecode {
      * SCells. 35 keeps measuring an SCell after release, so only the SCells of the current 43 list count. 43 comes only
      * on change: with none at all (helper started mid-connection) the SCells come from 35. Neighbours: 32 on the
      * serving frequency, 33 on others.
+     *
+     * NR-DC adds a secondary group beside the MCG: 43 and 35 name the MCG alone, while the PSCell's configuration is
+     * metric 55 and its SCells' 0xF2 42, as in NSA. Both are held after the group is released, so they count only
+     * while metric 13 marks their cells set up ([macSetup]: the PSCell's index is the set-up one neither group
+     * otherwise names). On a Pixel 10 Pro Fold (Tensor G5, n79 + n78 with an n257 group, indices 8–11) 13 marks
+     * them about a second after addition and clears them about a second after release.
      */
     fun standalone(
         rrc: Bytes?, best: Bytes?, scells: Bytes?, neighbours: List<Bytes>, config: Bytes?, scellConfig: Bytes? = null,
         olderScells: List<ScellConfig> = emptyList(),
+        scgConfig: Bytes? = null, scgScellConfig: Bytes? = null, macSetup: Set<Int> = emptySet(),
         /**
          * An older interface's list ([NR_SERVING_OLDER]): briefly after a PCell change it names the new cell with the
          * previous cell's band and identity (seen on an Exynos 2200 for about a second). It is used only while its band
@@ -1397,21 +1410,69 @@ object SdmDecode {
             rrc == null || lenient -> heard.filterNot { it.arfcn == primary.arfcn && it.pci == primary.pci }
             else -> emptyList()
         }
-        for (scell in secondary) {
-            val carrier = scell.asScell(scellConfigs)
+        val mcg = secondary.map { it.asScell(scellConfigs) }
+        val heardNeighbours = neighbours.flatMap(::nrNeighbours)
+        val group = nrDcCarriers(primary, mcg, heard, scellConfigs, heardNeighbours, scgConfig, scgScellConfig, macSetup)
+        for (carrier in mcg + group) {
             carriers += carrier
             cells += RadioCell(
-                rat = Rat.NR, role = CellRole.SECONDARY, pci = carrier.pci, arfcn = carrier.arfcn, band = carrier.band,
+                rat = Rat.NR, role = CellRole.SECONDARY, pci = carrier.pci.takeIf { it >= 0 }, arfcn = carrier.arfcn, band = carrier.band,
                 bandwidthKhz = carrier.config?.downMhz?.times(1000),
                 rsrp = carrier.rsrp, rsrq = carrier.rsrq, rssi = carrier.rssi, sinr = carrier.sinr, beam = carrier.beam,
             )
         }
         val taken = cells.map { it.arfcn to it.pci }.toMutableSet()
-        for (n in neighbours.flatMap(::nrNeighbours)) {
+        for (n in heardNeighbours) {
             if (!taken.add(n.arfcn to n.pci)) continue
             cells += RadioCell(rat = Rat.NR, role = CellRole.NEIGHBOUR, pci = n.pci, arfcn = n.arfcn, band = n.band, rsrp = n.rsrp, rsrq = n.rsrq, rssi = n.rssi, sinr = n.sinr, beam = n.beam)
         }
         return Standalone(cells, carriers)
+    }
+
+    /**
+     * NR-DC's secondary group in SA, PSCell first, from its configurations (55 and 0xF2 42) while metric 13 marks
+     * the cells set up ([standalone]). 55 names no PCI or index: the PSCell's index is the set-up one the MCG (35,
+     * 0xF2 40) and the group's SCells (42) do not name, and its PCI is left unknown (-1) for RRC's sync to fill
+     * ([com.efira.app.modem.withPscell]), unless a neighbour on its carrier's channel is plainly it. An SCell's
+     * levels come from a neighbour with its PCI inside its carrier, where measured; its channel is that neighbour's
+     * SSB channel, else the configuration's DL channel.
+     */
+    private fun nrDcCarriers(
+        primary: NrCarrier, mcg: List<NrCarrier>, heard: List<NrCarrier>, mcgConfigs: List<ScellConfig>,
+        neighbours: List<Neighbour>, scgConfig: Bytes?, scgScellConfig: Bytes?, macSetup: Set<Int>,
+    ): List<NrCarrier> {
+        val config = scgConfig?.let(::nrConfig)?.takeIf { it.downArfcn != null && it.downMhz != null } ?: return emptyList()
+        val scells = scgScellConfig?.let(::scellConfigs).orEmpty()
+            .filter { it.index != null && it.index in macSetup }
+            .sortedBy { it.index }
+        val named = (mcg.mapNotNull { it.index } + heard.mapNotNull { it.index } + mcgConfigs.mapNotNull { it.index } +
+            scells.mapNotNull { it.index }).toSet()
+        // The group's indices run together (8–11 in the log): the PSCell is the unnamed set-up index nearest its
+        // SCells, not a stale MCG index 35 and 40 have stopped naming.
+        val candidates = macSetup.filterNot { it in named }
+        val pscellIndex = (if (scells.isEmpty()) candidates.minOrNull() else candidates.minWithOrNull(
+            compareBy({ index -> maxOf(scells.first().index!! - index, index - scells.last().index!!, 0) }, { it }),
+        )) ?: return emptyList()
+        // A lone PSCell on a carrier the MCG already uses is likelier a leftover NSA configuration beside an MCG
+        // SCell 35 and 40 have not named yet than a second group on the same carrier.
+        if (scells.isEmpty() && (listOf(primary) + mcg).any { config.holds(it.arfcn) }) return emptyList()
+        val band = scells.firstNotNullOfOrNull { it.band } ?: nrBandForArfcn(config.downArfcn!!.toLong())
+        val knownPcis = (listOf(primary) + mcg).map { it.pci }.toSet() + scells.map { it.pci }
+        val measured = neighbours.firstOrNull { it.pci !in knownPcis && it.arfcn == config.downArfcn }
+        val pscell = NrCarrier(
+            arfcn = measured?.arfcn ?: config.downArfcn!!, pci = measured?.pci ?: -1, band = measured?.band ?: band,
+            beam = measured?.beam, rsrp = measured?.rsrp, rsrq = measured?.rsrq, sinr = measured?.sinr, rssi = measured?.rssi,
+            rsrpRx = emptyList(), sinrRx = emptyList(), index = pscellIndex, config = config, scg = true, pscell = true,
+        )
+        return listOf(pscell) + scells.map { scell ->
+            val heardCell = neighbours.firstOrNull { it.pci == scell.pci && scell.config.holds(it.arfcn) }
+            NrCarrier(
+                arfcn = heardCell?.arfcn ?: scell.config.downArfcn ?: config.downArfcn!!, pci = scell.pci,
+                band = scell.band ?: heardCell?.band ?: band, beam = heardCell?.beam,
+                rsrp = heardCell?.rsrp, rsrq = heardCell?.rsrq, sinr = heardCell?.sinr, rssi = heardCell?.rssi,
+                rsrpRx = emptyList(), sinrRx = emptyList(), index = scell.index, config = scell.config, scg = true,
+            )
+        }
     }
 
     /** SA carriers: the primary cell and its SCells, each with what the modem counts for it. */
@@ -1439,8 +1500,9 @@ object SdmDecode {
 
     /**
      * Metric 13 per cell: after the group totals (up at 4, down at 8), the primary cell's kbps up and down (12, 16),
-     * then serving cells by index i from 20 + 9i: a byte (1 once the cell was set up; it stays after release), kbps
-     * up, kbps down. SCell indices are 1…15 in SA. In NSA the network numbers the SCG's cells freely, PSCell first
+     * then serving cells by index i from 20 + 9i: a byte (1 once the cell was set up; an MCG SCell's may stay after
+     * release, NR-DC's group clears about a second after its release), kbps up, kbps down. SCell indices are 1…15
+     * in SA, the secondary group's among them. In NSA the network numbers the SCG's cells freely, PSCell first
      * (set up, its rates at 12), SCells after it (Vodafone.de from 16, O2.de from 8).
      */
     fun macScells(p: Bytes, nsa: Boolean, primaryListed: Boolean = nsa): List<CellRate> {
@@ -1559,6 +1621,7 @@ object SdmDecode {
                 dlPhyMbps = down?.mbps, dlMacMbps = leg.downMbps,
                 csiSinr = scheduled.nrCsiSinr?.let { csiSinr(legs, index, it) },
                 csiRsrp = c.rsrpRx.filterNotNull().filter { it > NO_ANTENNA_DBM }.takeIf { it.isNotEmpty() }?.average(),
+                scg = c.scg, pscell = c.pscell,
             )
         }
     }
@@ -1573,6 +1636,8 @@ object SdmDecode {
             70 to 189, 80 to 217, 90 to 245, 100 to 273)
         60 -> mapOf(10 to 11, 15 to 18, 20 to 24, 25 to 31, 30 to 38, 35 to 44, 40 to 51, 45 to 58, 50 to 65, 60 to 79, 70 to 93,
             80 to 107, 90 to 121, 100 to 135)
+        // FR2 (TS 38.101-2 table 5.3.2-1): NR-DC's mmWave group.
+        120 -> mapOf(50 to 32, 100 to 66, 200 to 132, 400 to 264)
         else -> emptyMap()
     }[mhz]
 
@@ -1705,7 +1770,7 @@ object SdmDecode {
     internal fun csiSinr(legs: List<NrLeg>, index: Int, sums: CsiSinrs): Double? = if (legs.size == 1 && index == 0) sums.all() else null
 
     /** The rank each PHY carrier last reported (item 8's thirteenth word), scheduled or not. */
-    fun nrCarrierRanks(p: Bytes): List<Int?> = (0 until 4).map { k -> p.u32(4 + 52 * k + 48).takeIf { it in 1..8 } }
+    fun nrCarrierRanks(p: Bytes): List<Int?> = (0 until phyCarriers(p)).map { k -> p.u32(4 + 52 * k + 48).takeIf { it in 1..8 } }
 
     // ── LTE PHY cell info (0x02): serving cell levels and measured neighbours ───────────────────────
 
@@ -1766,8 +1831,11 @@ object SdmDecode {
         val index: Int? = null,
         /** Carrier configuration (bandwidth, channels): primary cell's from 44 / 55, an SCell's from 0xF2 40 / 42. */
         val config: NrConfig? = null,
+        /** In NR-DC's secondary group (SA), whose PSCell 55 configures; [pscell] is that group's special cell. */
+        val scg: Boolean = false,
+        val pscell: Boolean = false,
     ) {
-        fun with(config: NrConfig?) = NrCarrier(arfcn, pci, band, beam, rsrp, rsrq, sinr, rssi, rsrpRx, sinrRx, index, config)
+        fun with(config: NrConfig?) = NrCarrier(arfcn, pci, band, beam, rsrp, rsrq, sinr, rssi, rsrpRx, sinrRx, index, config, scg, pscell)
 
         /** As the primary cell: the first configuration whose carrier holds its SSB. */
         fun asPrimary(options: List<NrConfig>): NrCarrier = with(options.firstOrNull { it.holds(arfcn) })
@@ -1778,7 +1846,7 @@ object SdmDecode {
     }
 
     /** An SCell's configuration from 0xF2 40 / 42. */
-    class ScellConfig(val index: Int?, val pci: Int, val config: NrConfig) {
+    class ScellConfig(val index: Int?, val pci: Int, val config: NrConfig, val band: Int? = null) {
         /** Whether it is SCell [cell]'s ([cellPci]) by index and PCI; older interfaces: no index, PCI's low byte. */
         fun fits(cell: Int?, cellPci: Int): Boolean =
             if (index == null) pci == (cellPci and 0xFF) else (cell == null || index == cell) && pci == cellPci
@@ -1807,11 +1875,12 @@ object SdmDecode {
     }
 
     /**
-     * 0xF2 40 (the MCG's SCells, SA) and 42 (the SCG's, NSA): metric number, count (a half), then 24 bytes each:
+     * 0xF2 40 (the MCG's SCells, SA) and 42 (the SCG's, NSA and NR-DC): metric number, count and cell group (a byte
+     * each: NR-DC's group is 1, the others 0, so a half read as the count gave 259 there), then 24 bytes each:
      * serving-cell index, band, PCI, DL bandwidth (MHz; halves), two halves, SCS (kHz), a half, a word, DL NR-ARFCN
      * (not the SSB's). The bandwidth bounds an SCell's RBs in [pairCarriers].
      */
-    fun scellConfigs(p: Bytes): List<ScellConfig> = (0 until minOf(p.u16(4), 16)).mapNotNull { k ->
+    fun scellConfigs(p: Bytes): List<ScellConfig> = (0 until minOf(p.u8(4), 16)).mapNotNull { k ->
         val at = 6 + k * 24
         val index = p.u16(at)
         val pci = p.u16(at + 4)
@@ -1819,6 +1888,7 @@ object SdmDecode {
         ScellConfig(
             index, pci,
             NrConfig(p.u16(at + 6).takeIf { it in 1..400 }, null, p.u16(at + 12).takeIf { it in NR_SCS }, null, p.u32(at + 20).takeIf { it in 1..3_279_165 }),
+            band = p.u16(at + 2).takeIf { it in 1..512 },
         )
     }
 
@@ -2167,15 +2237,19 @@ object SdmDecode {
     fun nrScheduledDown(p: Bytes): Granted? = nrDownAt(p, 4, p.u32(0), grantsAt = 52)
 
     /**
-     * The helper's item 8 (v26): span in ms, then for each of four PHY carriers (0 = primary cell) item 1's first
-     * twelve words (its own assignments, RBs, MCS, modulations, blocks, layers, failures, kbit) and the rank the phone
-     * last reported for it (0xF1 1 byte 16 + 1; 0: none). A carrier with nothing scheduled is null. Grants are the
-     * carrier's own assignments per second.
+     * The helper's item 8 (v26): span in ms, then for each PHY carrier (0 = primary cell; four to helper v42, eight
+     * from v43, for NR-DC's 2 + 4) item 1's first twelve words (its own assignments, RBs, MCS, modulations, blocks,
+     * layers, failures, kbit) and the rank the phone last reported for it (0xF1 1 byte 16 + 1; 0: none). A carrier
+     * with nothing scheduled is null. Grants are the carrier's own assignments per second. Trailing zero bytes are
+     * dropped, so the count comes from the length, at least the old four.
      */
     fun nrScheduledCarriers(p: Bytes): List<Granted?> {
         val span = p.u32(0)
-        return (0 until 4).map { k -> nrDownAt(p, 4 + 52 * k, span, rankAt = 4 + 52 * k + 48) }
+        return (0 until phyCarriers(p)).map { k -> nrDownAt(p, 4 + 52 * k, span, rankAt = 4 + 52 * k + 48) }
     }
+
+    /** Item 8's carrier count by its length: four from helpers to v42 (and their logs), up to eight from v43. */
+    private fun phyCarriers(p: Bytes): Int = ((p.size - 4 + 51) / 52).coerceIn(4, 8)
 
     /** Item 1's downlink words from [at]: assignments, RB sum, MCS sum, 5 modulations, blocks, layers, failed, kbit. */
     private fun nrDownAt(p: Bytes, at: Int, span: Int, grantsAt: Int? = null, rankAt: Int? = null): Granted? {
@@ -2253,27 +2327,30 @@ object SdmDecode {
     }
 
     /**
-     * The helper's item 10 (v31): span in ms, then for each of four PHY carriers (0 = primary cell) 36 words: grant
+     * The helper's item 10 (v31): span in ms, then for each PHY carrier (0 = primary cell) 36 words: grant
      * count (0xF1 3), transmission count (0xF1 11), how many carried new data, their RB sum, kbit sent (with repeats)
      * and of new data, how many gave the PUSCH power and its sum (dBm × 10), max layers, transmissions by modulation
      * (BPSK, QPSK, 16QAM, 64QAM, 256QAM), then 0xF1 1's PUSCH, PUCCH and SRS power for the carrier (count, sum in
      * whole dBm), then grants by MCS (32 halves). BLER is the share of transmissions that were repeats (no new data);
-     * MCS is the fresh grants' mean, as in [nrScheduledUp]. Always four entries; a carrier that sent nothing and gave
-     * no power is null. v32 appends each carrier's exact bytes sent (with repeats) and of new data, since whole kbit
-     * round a sparse SCell uplink to 0; v31 logs lack them and use the kbit.
+     * MCS is the fresh grants' mean, as in [nrScheduledUp]. A carrier that sent nothing and gave no power is null.
+     * v32 appends each carrier's exact bytes sent (with repeats) and of new data, since whole kbit round a sparse
+     * SCell uplink to 0; v31 logs lack them and use the kbit. Four carriers to helper v42; v43 appends carriers
+     * 4…7 (their blocks, then their byte counts) after the old layout whole, for NR-DC, so length alone tells.
      */
     fun nrScheduledUpCarriers(p: Bytes, state: SdmState): List<UpCarrier?> {
         val span = p.u32(0)
         val firstRepeat = if (synchronized(state) { state.uplinkTo256 } == true) 28 else 29
-        return (0 until 4).map { k ->
-            val at = 4 + 144 * k
+        val carriers = if (p.size > 4 + 144 * 4 + 8 * 4) 8 else 4
+        return (0 until carriers).map { k ->
+            val at = 4 + if (k < 4) 144 * k else 144 * 4 + 8 * 4 + 144 * (k - 4)
             val grants = p.u32(at)
             val sent = p.u32(at + 4)
             val fresh = (0 until firstRepeat).map { p.u16(at + 80 + it * 2).toLong() }
             val freshCount = fresh.sum()
             val mods = (0 until 5).map { p.u32(at + 36 + it * 4).toLong() }
             val powers = p.u32(at + 24)
-            val bytes = p.u32(4 + 144 * 4 + 8 * k).toLong() and 0xFFFFFFFFL
+            val bytesAt = 4 + if (k < 4) 144 * 4 + 8 * k else 144 * 4 + 8 * 4 + 144 * 4 + 8 * (k - 4)
+            val bytes = p.u32(bytesAt).toLong() and 0xFFFFFFFFL
             val kbit = if (bytes > 0) bytes * 8 / 1000.0 else (p.u32(at + 16).toLong() and 0xFFFFFFFFL).toDouble()
             val up = if (grants <= 0 && sent <= 0) null else Granted(
                 rbs = if (sent > 0) p.u32(at + 12).toDouble() / sent else null,

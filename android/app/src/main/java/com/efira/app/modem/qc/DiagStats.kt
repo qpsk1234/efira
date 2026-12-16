@@ -201,8 +201,9 @@ data class DiagNrCarrier(
      */
     val scg: Boolean = false,
     /**
-     * NR-DC PSCell: the SCG carrier named by RRC's sync ([com.efira.app.modem.withPscell]); the modem doesn't say which
-     * one it is. Not written to logs; derived from the log's RRC again.
+     * NR-DC PSCell: the SCG carrier named by RRC's sync ([com.efira.app.modem.withPscell]), or by Shannon's PSCell
+     * configuration (metric 55), which gives no PCI (then -1 until RRC fills it). Not written to logs; derived from
+     * the log's modem items and RRC again.
      */
     val pscell: Boolean = false,
     /**
