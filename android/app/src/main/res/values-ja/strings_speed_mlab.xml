@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speed_kind_mlab">M-Lab</string>
+    <string name="speed_mlab_error">M-Labサーバーを読み込めなかった</string>
+    <string name="speed_mlab_note">M-Labのサーバー。IPアドレス付きで全テストを公開する研究プラットフォーム。最大4接続、1方向24秒、1日40テストまで。</string>
+    <string name="speed_mlab_nearest">最寄りのサーバー</string>
+    <string name="speed_mlab_nearest_detail">開始時に選択</string>
+    <string name="speed_mlab_consent">M-Labは研究プラットフォーム。全テストをIPアドレスと時刻付きのオープンデータとして公開・保持する。希望すればIPアドレスは匿名化される。\n\nM-Labは1人あたり1日40テストまで。スクリプトからは実行不可。</string>
+    <string name="speed_consent_link">プライバシーポリシー</string>
+    <string name="speed_consent_agree">同意</string>
+    <string name="speed_tests_used">過去24時間で%2$d回中%1$d回使用</string>
+    <string name="speed_tests_none_left">残りなし。次回は%1$s</string>
+    <string name="speed_daily_limit">%1$sは1日%2$dテストまで。次回は%3$s。それまでは別のサーバーを選択。</string>
+    <string name="speed_consent_needed">規約に同意するには、リストでこのサーバーをもう一度選択。</string>
+</resources>

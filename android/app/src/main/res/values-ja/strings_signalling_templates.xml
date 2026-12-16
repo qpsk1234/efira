@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modem_filter_template_save">テンプレートとして保存</string>
+    <string name="modem_filter_template_edit">テンプレートを編集</string>
+    <string name="modem_filter_template_name">テンプレート名</string>
+    <string name="modem_filter_template_update">更新</string>
+    <string name="modem_filter_template_store">保存</string>
+    <string name="modem_filter_template_cancel">キャンセル</string>
+    <string name="modem_filter_template_delete">削除</string>
+    <string name="modem_filter_template_part">%1$s（一部）</string>
+    <string name="modem_filter_template_all_but">%1$s以外すべて</string>
+    <string name="modem_filter_template_nothing">表示なし</string>
+</resources>

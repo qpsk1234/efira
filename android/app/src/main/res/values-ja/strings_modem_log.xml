@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hold, replay and modem logs. -->
+    <string name="modem_hold">画面を固定</string>
+    <string name="modem_live">ライブ</string>
+    <string name="modem_held">固定中</string>
+    <string name="modem_log_close">ログを閉じる</string>
+    <string name="modem_replay_timeline">タイムライン</string>
+    <string name="modem_replay_back">前の計測値</string>
+    <string name="modem_replay_forward">次の計測値</string>
+    <string name="modem_replay_play">再生</string>
+    <string name="modem_replay_pause">一時停止</string>
+    <string name="modem_replay_behind">%1$s前</string>
+    <string name="modem_replay_slow">スクラブ ×%1$s</string>
+    <string name="modem_replay_moment">この時点を表示</string>
+    <string name="modem_log_loading">ログ読み込み中… %1$d%%</string>
+    <string name="modem_log_open_failed">ログを開けなかった: %1$s</string>
+    <string name="modem_log_open_file">ファイルを開く</string>
+    <string name="modem_log_not_log">このファイルはモデムログではない。</string>
+    <string name="modem_log_newer">新しいバージョンのアプリで作成されたログ。アプリを更新。</string>
+    <string name="modem_log_empty">このログには記録がない。</string>
+    <!-- Marks: moments marked in a log, as flags on the replay timeline. -->
+    <string name="modem_marks">マーク</string>
+    <string name="modem_marks_open">マーク</string>
+    <string name="modem_mark_add">マーク</string>
+    <string name="modem_mark_previous">前のマーク</string>
+    <string name="modem_mark_next">次のマーク</string>
+    <string name="modem_mark_remove">マークを削除</string>
+    <string name="modem_marks_none">このログにマークはない。</string>
+    <string name="modem_marks_none_live">マークはまだない。「マーク」で画面表示時点にマークを付ける。</string>
+    <string name="modem_mark_on_hold">固定時にマーク</string>
+    <string name="modem_mark_on_hold_hint">画面固定時に、その時点へログのマークを付ける。</string>
+    <string name="modem_mark_no_service">圏外</string>
+    <!-- Trimming: a part of a log kept as a log of its own. -->
+    <string name="modem_trim">トリミング</string>
+    <string name="modem_trim_save">部分を保存</string>
+    <string name="modem_trim_title">部分を保存</string>
+    <!-- %1$s: size, e.g. "3.2 MB". -->
+    <string name="modem_trim_size">≈ %1$s</string>
+    <string name="modem_trim_diag">Raw DIAG</string>
+    <!-- %1$s: size of the raw DIAG in the part. -->
+    <string name="modem_trim_diag_hint">この部分には約%1$s含まれる。なくても各画面の表示は同じ。</string>
+    <string name="modem_trim_replace">元のログを置き換える</string>
+    <!-- %1$s: the original log's name. -->
+    <string name="modem_trim_replace_hint">«%1$s»を削除し、この部分がその名前とフォルダーを引き継ぐ。</string>
+    <string name="modem_trim_replace_button">置き換える</string>
+    <string name="modem_trim_live">記録は継続する。この部分は独立したログとして保存される。</string>
+    <string name="modem_trim_making">保存中… %1$d%%</string>
+    <string name="modem_trim_saved">«%1$s»として保存した</string>
+    <string name="modem_trim_nothing">この部分には何も記録されていない。</string>
+    <string name="modem_trim_failed">部分を保存できなかった: %1$s</string>
+
+    <string name="modem_logs">ログ</string>
+    <string name="modem_logs_title">モデムログ</string>
+    <string name="modem_log_current">記録中</string>
+    <string name="modem_log_current_none">まだ記録していない。</string>
+    <string name="modem_log_current_next">次の計測値から新しいログを開始する。</string>
+    <string name="modem_log_save">保存</string>
+    <string name="modem_log_saved">保存済み</string>
+    <string name="modem_log_new">新しいログを開始</string>
+    <string name="modem_log_new_hint">記録はこのログへ継続する。</string>
+    <string name="modem_log_discard">破棄</string>
+    <string name="modem_log_discard_confirm">削除して新しいログを開始するか？</string>
+    <string name="modem_log_saved_group">保存済み</string>
+    <string name="modem_log_recent_group">未保存のセッション</string>
+    <string name="modem_log_recent_note">未保存分: 直近3セッション、最大7日間。</string>
+    <!-- %1$s: Documents/Efira/unsaved, or unsaved in the chosen folder. -->
+    <string name="modem_log_recent_note_where">未保存分: 直近3セッション、最大7日間、%1$s内。</string>
+    <string name="modem_log_folder">保存済みログのフォルダー</string>
+    <string name="modem_log_folder_app">アプリのフォルダー: Android/data/…/modem_logs/logs</string>
+    <!-- Folder under Documents for saved logs when none is chosen. -->
+    <string name="modem_log_home_folder" translatable="false">Efira</string>
+    <string name="modem_copy_app_folder" translatable="false">Android/data/…/modem_logs/logs</string>
+    <string name="modem_log_home_title">ログの保存場所</string>
+    <string name="modem_log_home_text">保存したログと、フォルダーへ記録したログは%1$sに入る。Filesや任意のファイルマネージャーで開ける。</string>
+    <string name="modem_log_home_recent">保存しないセッションはそのunsavedフォルダーに入る: 直近3件、最大7日間。</string>
+    <string name="modem_log_home_change">フォルダーを変更</string>
+    <string name="modem_log_home_ok">OK</string>
+    <string name="modem_log_folder_pick">変更</string>
+    <string name="modem_log_folder_reset">リセット</string>
+    <string name="modem_log_none">保存済みログはまだない。</string>
+    <!-- Log search and sort order. -->
+    <string name="modem_log_search">ログを検索</string>
+    <string name="modem_log_search_hint">名前、フォルダー、端末、日付</string>
+    <string name="modem_log_search_none">«%1$s»に一致するログはない。</string>
+    <string name="modem_log_sort_date">日付</string>
+    <string name="modem_log_sort_size">サイズ</string>
+    <string name="modem_log_sort_duration">長さ</string>
+    <string name="modem_log_sort_name">名前</string>
+    <string name="modem_log_open">開く</string>
+    <string name="modem_log_rename">名前を変更</string>
+    <string name="modem_log_share">共有</string>
+    <string name="modem_log_delete">削除</string>
+    <string name="modem_log_delete_confirm">«%1$s»を削除するか？元に戻せない。</string>
+    <string name="modem_log_cancel">キャンセル</string>
+    <string name="modem_log_name">名前</string>
+    <string name="modem_log_save_title">ログを保存</string>
+    <string name="modem_log_save_hint">記録終了時にフォルダーへ移動する。</string>
+    <string name="modem_log_rename_title">ログ名を変更</string>
+    <!-- Anonymous copy of a log (AnonymousLog). -->
+    <string name="modem_log_share_title">ログを共有</string>
+    <string name="modem_log_anonymous">匿名コピー</string>
+    <string name="modem_log_anonymous_hint">安全に共有できる。元のログはそのまま残る。</string>
+    <string name="modem_log_anonymous_out">除外: GPS軌跡、セルID、PCIとTAC、IMSI、IMEIとTMSI、電話番号、SMS、IPアドレス、キー、SIM名、日付。</string>
+    <string name="modem_log_anonymous_in">残す: 事業者、バンド、チャネル、信号レベル、識別子なしのシグナリング、端末モデル。</string>
+    <string name="modem_log_anonymous_limit">セルマップでは位置を特定できない。事業者には特定できる可能性がある。</string>
+    <string name="modem_log_not_anonymous">匿名ではない: ログは記録されたまま送られる。GPS軌跡、セルID、IMSI、IMEIとTMSI、電話番号、SMS、IPアドレス、SIM名、日付、タイムゾーンが含まれる可能性がある。</string>
+    <string name="modem_log_not_anonymous_hint">ファイルを持つ誰でも読み取れる。匿名コピーではそれらを除去する。</string>
+    <string name="modem_log_anonymous_save">匿名コピーを保存</string>
+    <string name="modem_log_anonymous_name">匿名ログ</string>
+    <string name="modem_log_anonymous_making">コピー作成中… %1$d%%</string>
+    <!-- Raw diagnostics export. %1$s: qmdl, sdmraw or muxraw. -->
+    <string name="modem_log_diag">.%1$sとしてエクスポート</string>
+    <string name="modem_log_diag_making">変換中… %1$d%%</string>
+    <string name="modem_log_diag_hint">デスクトップ用ログ解析ツール向けRaw DIAG。匿名ではない。</string>
+    <string name="modem_log_diag_hint_sdm">デスクトップ用ログ解析ツール向けRaw DMログ。匿名ではない。</string>
+    <string name="modem_log_diag_hint_mtk">MediaTekのELT向け生ロガーフレーム。匿名ではない。</string>
+    <string name="modem_log_diag_stop">停止</string>
+    <string name="modem_log_anonymous_failed">匿名コピーを作成できなかった: %1$s</string>
+    <string name="modem_log_anonymous_mark">匿名</string>
+    <string name="modem_log_failed">失敗した: %1$s</string>
+    <string name="modem_log_total">ログ使用量 %1$s · 未保存分はAndroid/data/…/files/modem_logs内</string>
+    <string name="modem_log_total_here">ログ使用量 %1$s</string>
+    <string name="modem_log_write_failed">ログを書き込めていない: 端末の空き容量不足。</string>
+    <!-- End of the time span of the log being recorded: "03.12 · 11:03–now". -->
+    <string name="modem_log_now">現在</string>
+    <!-- Durations, written so they are not mistaken for a time of day: 42s, 1m 42s, 21m, 3h 54m, 3h, 2d 18h, 2d. -->
+    <string name="modem_log_seconds">%1$ds</string>
+    <string name="modem_log_minutes_seconds">%1$dm %2$ds</string>
+    <string name="modem_log_minutes">%1$dm</string>
+    <string name="modem_log_hours_minutes">%1$dh %2$dm</string>
+    <string name="modem_log_hours">%1$dh</string>
+    <string name="modem_log_days_hours">%1$dd %2$dh</string>
+    <string name="modem_log_days">%1$dd</string>
+    <string name="modem_log_kb">%1$s KB</string>
+    <string name="modem_log_mb">%1$s MB</string>
+    <string name="modem_log_gb">%1$s GB</string>
+    <plurals name="modem_log_count">
+        <item quantity="one">ログ%d件</item>
+        <item quantity="other">ログ%d件</item>
+    </plurals>
+
+    <!-- Folders of saved logs, one level deep. -->
+    <string name="modem_log_folder_new">新しいフォルダー</string>
+    <string name="modem_log_folder_name">フォルダー名</string>
+    <string name="modem_log_folder_create">作成</string>
+    <string name="modem_log_folder_rename_title">フォルダー名を変更</string>
+    <string name="modem_log_folder_delete">フォルダーを削除</string>
+    <string name="modem_log_folder_delete_confirm">フォルダー«%1$s»を削除するか？中のログは「保存済み」に残る。</string>
+    <string name="modem_log_folder_taken">フォルダー«%1$s»は既に存在する。</string>
+    <string name="modem_log_folder_empty">空: ⋯ →「ここへログを移動」でログを追加する。</string>
+    <string name="modem_log_folder_fill">ここへログを移動</string>
+    <string name="modem_log_folder_fill_title">«%1$s»へログを移動</string>
+    <string name="modem_log_move_button">移動</string>
+    <string name="modem_log_pick_none">他のログはない。</string>
+    <string name="modem_log_not_saved">未保存</string>
+    <string name="modem_log_folder_record">ここへ記録</string>
+    <string name="modem_log_folder_record_hint">新しいログはここへ保存される。現在のログは今終了する。</string>
+    <string name="modem_log_folder_record_stop">ここへの記録を停止</string>
+    <string name="modem_log_recording_here">ここへ記録中</string>
+    <string name="modem_log_record_into_hint">新しいログは«%1$s»へ保存される。</string>
+    <string name="modem_log_move">フォルダーへ移動</string>
+    <string name="modem_log_no_folder">フォルダーなし</string>
+    <string name="modem_log_into">フォルダー</string>
+    <!-- %1$s: folder name. -->
+    <string name="modem_log_saved_in">保存済み · %1$s</string>
+</resources>

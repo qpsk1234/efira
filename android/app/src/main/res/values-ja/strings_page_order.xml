@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_order_title">ページ順</string>
+    <string name="page_order_drag">ドラッグ</string>
+    <string name="page_order_up">上へ移動</string>
+    <string name="page_order_down">下へ移動</string>
+</resources>

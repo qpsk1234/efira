@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modem_presets">テンプレート</string>
+    <string name="modem_preset_new">新規テンプレート</string>
+    <string name="modem_preset_edit">テンプレート</string>
+    <string name="modem_preset_name">名前</string>
+    <string name="modem_preset_save">保存</string>
+    <string name="modem_preset_delete">削除</string>
+    <string name="modem_preset_missing">このモデムにない: %1$s</string>
+    <string name="modem_preset_nothing">固定なし</string>
+    <string name="modem_preset_undone">変更した設定は元に戻した。</string>
+    <string name="modem_bands_europe">欧州のバンド</string>
+    <string name="modem_bands_north_america">北米のバンド</string>
+    <string name="modem_bands_latin_america">中南米のバンド</string>
+    <string name="modem_bands_middle_east">中東のバンド</string>
+    <string name="modem_bands_asia">アジアのバンド</string>
+    <string name="modem_bands_oceania">オセアニアのバンド</string>
+    <string name="modem_bands_africa">アフリカのバンド</string>
+    <string name="modem_bands_full_list">全バンド</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The speed test's name: its page, menu row and script step. -->
+<resources>
+    <string name="speed_title">速度テスト</string>
+    <string name="script_kind_speedtest">速度テスト</string>
+</resources>

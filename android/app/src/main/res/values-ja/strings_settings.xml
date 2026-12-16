@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings kit texts and the Settings page. -->
+<resources>
+
+    <string name="set_password_show">パスワードを表示</string>
+    <string name="set_password_hide">パスワードを隠す</string>
+
+    <string name="set_title">設定</string>
+    <string name="set_open">設定を開く</string>
+    <string name="set_app_version">Efira for Android %1$s（ビルド %2$d）</string>
+    <string name="set_site">efira.app</string>
+
+    <!-- Appearance -->
+    <string name="set_group_appearance">外観</string>
+    <string name="set_theme">テーマ</string>
+    <string name="set_theme_hint">ライト、ダーク、またはシステムに合わせる。</string>
+    <string name="set_theme_light">ライト</string>
+    <string name="set_theme_dark">ダーク</string>
+    <string name="set_theme_system">システム</string>
+    <string name="set_glass">ガラスパネル</string>
+    <string name="set_glass_hint">半透明でぼかしたパネル。動作が重く感じる場合はオフに。</string>
+    <string name="set_splash">起動アニメーション</string>
+    <string name="set_splash_hint">アプリ起動時にロゴが描画される。</string>
+    <string name="set_bar_button_right">開始ボタンを右側に</string>
+    <string name="set_bar_button_right_hint">速度テストとスクリプトのバーで、右手親指用。</string>
+
+    <!-- How the DIAG helper reads a Qualcomm modem with root (QualcommSource). -->
+    <string name="set_diag_mode">DIAG 読み取り方式</string>
+    <string name="set_diag_mode_hint">root ありの Qualcomm 用。DCI なら他の診断アプリと同時にモデムを読める。</string>
+    <string name="set_diag_dci">DCI</string>
+    <string name="set_diag_memory_device">メモリデバイス</string>
+    <!-- Raw modem diagnostics in modem logs (Settings.modemRawDiag); off by default. -->
+    <string name="set_raw_diag">ログに生 DIAG を含める</string>
+    <string name="set_raw_diag_hint">root ありの Qualcomm 用。モデムの診断ログも保存し、他ツールで .qmdl として開ける。</string>
+    <string name="set_raw_diag_hint_mtk">root ありの MediaTek 用。モデム自身のログも、送信されたまま保存する。</string>
+    <string name="set_raw_diag_hint_shannon">root ありの Shannon 用。モデムが送るすべても .sdmraw として保存し、他ツールで開ける。ログは数十倍に増える。1時間で約40 MB、高速通信時は数百 MB。日常使用はオフで十分。</string>
+    <string name="set_raw_diag_off">オフ</string>
+    <string name="set_raw_diag_standard">標準</string>
+    <string name="set_raw_diag_all">すべて</string>
+    <!-- Shannon: Forcing and the engineering menu over the modem's diagnostic port (Settings.shannonMenuOverPort). -->
+    <string name="set_menu_over_port">診断ポート経由のモデムメニュー</string>
+    <string name="set_menu_over_port_hint">root ありの Shannon 用、テスト中。Forcing とエンジニアリングメニューが、端末のエンジニアリング用インターフェース（Galaxy にはない）ではなく、モデムの診断ポート経由でモデム自身のメニューに届く。この方式ではセルロック不可。</string>
+    <!-- Notes per raw DIAG level (RawDiagAll.kt). -->
+    <string name="set_raw_diag_off_note">推奨。小さいログに、アプリ表示に必要なものはすべて入る。日常使用はこれで十分。</string>
+    <string name="set_raw_diag_standard_note">ドライブテストアプリが記録するモデム診断ログを追加。1時間で数十 MB。PC のログ解析ツールで開く用途向け。DCI 経由では高速ダウンロード中に再起動するモデムがある。その場合は DIAG 読み取り方式をメモリデバイスに。</string>
+    <string name="set_raw_diag_standard_note_mtk">ドライブテストアプリが記録するモデムのレコードとメッセージを追加。1時間で数十 MB。</string>
+    <string name="set_raw_diag_all_note_mtk">L1 ログを含む、モデムが送るすべて。1時間で約7 GB。キャプチャが取れたら戻すこと。</string>
+    <!-- The "Everything" level (RawDiagAll.kt). -->
+    <string name="set_raw_diag_all_title">すべて記録する？</string>
+    <string name="set_raw_diag_all_description">通常の解析は標準で足りる。「すべて」ではモデム内部に関する数百種類のログが加わり、PC のログ解析ツールで問題を掘り下げる用途向け。</string>
+    <string name="set_raw_diag_all_description_mtk">通常の解析は標準で足りる。「すべて」ではモデムのテキストトレースと L1 ログが加わるが、読めるのは MediaTek 自身のツールのみ。</string>
+    <string name="set_raw_diag_all_size_mtk">モデムは毎秒約6 MB を送る。ログは毎秒約2 MB、1時間で約7 GB 増える。</string>
+    <string name="set_raw_diag_all_size">接続中、モデムは毎秒最大8 MB を送る。ログは毎秒約2 MB、1時間で約7 GB 増える。</string>
+    <string name="set_raw_diag_all_drops">数百 Mbit/s ではモデムが送り切れず、一部ログを省く。その場合、画面表示は実際の速度より低くなる。</string>
+    <string name="set_raw_diag_all_dci">DCI 経由では高速ダウンロード中に再起動するモデムがある。その場合は DIAG 読み取り方式をメモリデバイスに。</string>
+    <string name="set_raw_diag_all_phone">端末の負荷が増え、発熱し、電池の減りも速くなる。</string>
+    <string name="set_raw_diag_all_short">短時間のキャプチャ向け。オンにして問題を捕らえたら、標準に戻すこと。</string>
+    <string name="set_raw_diag_all_record">すべて記録</string>
+    <string name="set_raw_diag_all_cancel">キャンセル</string>
+    <string name="set_raw_diag_all_note">モデムのすべて。接続中は1時間で最大7 GB。キャプチャが取れたら戻すこと。</string>
+
+    <!-- Battery saving -->
+    <string name="set_group_battery">省電力</string>
+    <string name="set_location_always">位置情報を常に使用</string>
+    <string name="set_location_always_hint">バックグラウンドでも位置情報を使い、モデムの軌跡と基地局までの距離に使う。オフの場合は地図を開いている間だけ。</string>
+    <string name="set_keep_screen">画面を点けたままにする</string>
+    <string name="set_keep_screen_hint">アプリが前面にある間、画面が点灯したままになる。</string>
+    <!-- Privacy: hiding location-revealing identities (HiddenIds), always or only in screenshots and recordings. -->
+    <string name="set_group_privacy">プライバシー</string>
+    <string name="set_hide_ids">セル ID を隠す</string>
+    <string name="set_hide_ids_hint">セル ID、PCI、TAC、TMSI、IP アドレスの代わりにダッシュを表示。モデム画面で PCI、TAC、セル ID をダブルタップでも切り替え可。</string>
+    <string name="set_hide_ids_shots">スクリーンショットと録画で隠す</string>
+    <string name="set_hide_ids_shots_hint">画面上では ID が見えたまま、キャプチャでのみ隠れる。</string>
+
+    <!-- Screenshots (ui/shot). -->
+    <string name="set_group_screenshots">スクリーンショット</string>
+    <string name="set_shot_button">スクリーンショットボタン</string>
+    <string name="set_shot_button_hint">フローティングバーの隣。バーを除いたアプリ画面、またはページ全体を撮影し、Pictures › Efira に保存する。</string>
+    <string name="set_shot_full_page">既定でページ全体</string>
+    <string name="set_shot_full_page_hint">画面より長いページは、プレビューの「ページ全体」と同様に、最初から全体を撮影する。非常に長い場合は現在位置の周囲5画面分。</string>
+    <string name="set_shot_trim">余白を切り取る</string>
+    <string name="set_shot_trim_hint">スクリーンショットはコンテンツのすぐ下で終わる。ページ全体や短いページの下の余白は切られる。プレビューの「画面」では余白が残る。</string>
+    <string name="set_shot_caption">キャプション</string>
+    <string name="set_shot_caption_hint">各スクリーンショットの下に Efira ロゴ、端末モデル、時刻を表示。</string>
+    <string name="set_shot_popups">ポップアップを隠す</string>
+    <string name="set_shot_popups_none">なし</string>
+    <string name="set_shot_popup_replay">ログのタイムライン</string>
+    <string name="set_shot_popup_replay_hint">開いたログや保持した瞬間のプレーヤー。除外した場合、その時刻とログ名がキャプションに入る。</string>
+    <string name="set_shot_popup_speed">速度テスト</string>
+    <string name="set_shot_popup_speed_hint">表示したままにすると、結果がスクリーンショットに残る。</string>
+    <string name="set_shot_popup_script">スクリプト</string>
+    <string name="set_shot_popup_script_hint">実行中スクリプトのバー。</string>
+    <string name="set_shot_popups_note">残したポップアップは、除外したものの場所へ下がる。アップデートとログ読み込みのバーは常に除外。</string>
+
+    <!-- App updates from efira.app. -->
+    <string name="update_title">アップデート</string>
+    <string name="update_version">バージョン</string>
+    <string name="update_auto">アップデートを自動ダウンロード</string>
+    <string name="update_auto_hint">バックグラウンドで、ローミング中は除く。アプリを閉じたときにインストール、または「再起動」で即時。</string>
+    <string name="update_bar_title">アップデート準備完了</string>
+    <string name="update_bar_title_available">アップデートあり</string>
+    <string name="update_bar_download">ダウンロード</string>
+    <string name="update_bar_download_failed">ダウンロード失敗。もう一度試すこと。</string>
+    <string name="update_bar_hint_manual">%s · 自動ダウンロードはオフ</string>
+    <string name="update_bar_hint_roaming">%s · ローミング中はダウンロードしない</string>
+    <string name="update_bar_title_failed">アップデートをインストールできなかった</string>
+    <string name="update_bar_restart">再起動</string>
+    <string name="update_bar_more">+%d 件</string>
+    <string name="update_bar_later">後で</string>
+    <string name="update_bar_hint">再起動：Efira は数秒で戻る。</string>
+    <string name="update_bar_hint_log">再起動：ログは数秒止まり、その後続く。</string>
+    <string name="update_bar_hint_ask">再起動：先に Android が確認を求める。</string>
+    <string name="update_bar_later_hint">後で：次回 Efira を開いたときにインストール。</string>
+    <string name="update_bar_later_hint_ask">後で：次回 Efira を開いたときに Android が確認を求める。</string>
+    <string name="update_bar_going">Efira が新バージョンで開き直す。</string>
+    <string name="update_bar_failed">詳細は設定 → アップデートにあり。</string>
+    <string name="update_check">アップデートを確認</string>
+    <!-- Changelog from the channel's version.json. -->
+    <string name="update_whats_new">新着情報</string>
+    <string name="update_whats_new_newer">新</string>
+    <string name="update_whats_new_installed">インストール済み</string>
+    <string name="update_up_to_date">%s · 最新</string>
+    <string name="update_checking">確認中…</string>
+    <string name="update_available">%s をダウンロード</string>
+    <string name="update_downloading">ダウンロード中 %d %%</string>
+    <string name="update_next_launch">次回起動時に %s</string>
+    <string name="update_install">%s をインストール</string>
+    <string name="update_installing">インストール中…</string>
+    <string name="update_failed_check">確認に失敗</string>
+    <string name="update_failed_download">ダウンロードに失敗</string>
+    <string name="update_failed_damaged">ダウンロードが破損</string>
+    <string name="update_failed_install">インストールに失敗</string>
+    <string name="update_installing_at_launch">%s へアップデート中</string>
+
+</resources>

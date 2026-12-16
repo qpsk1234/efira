@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shot_take">スクリーンショットを撮る</string>
+    <string name="shot_open">スクリーンショットを開く</string>
+    <string name="shot_close">スクリーンショットを閉じる</string>
+    <string name="shot_share">共有</string>
+    <string name="shot_edit">編集</string>
+    <string name="shot_delete">削除</string>
+    <string name="shot_caption">キャプション</string>
+    <string name="shot_popups">ポップアップ</string>
+    <string name="shot_share_title">スクリーンショットを共有</string>
+    <string name="shot_edit_title">編集アプリ</string>
+    <string name="shot_saving">保存中…</string>
+    <string name="shot_saved">Pictures › Efira に保存</string>
+    <string name="shot_not_saved">ギャラリーに保存できなかった: %s</string>
+    <string name="shot_no_permission">ストレージ権限なし</string>
+    <string name="shot_failed">スクリーンショットを撮れなかった</string>
+    <string name="shot_no_editor">画像編集アプリなし</string>
+    <string name="shot_screen">画面</string>
+    <string name="shot_full_page">ページ全体</string>
+    <string name="shot_long_taking">ページ全体を撮影中…</string>
+    <plurals name="shot_saved_part">
+        <item quantity="one">Pictures › Efira に保存 · 現在位置周辺の%d画面分。ページ全体は長すぎるため</item>
+        <item quantity="other">Pictures › Efira に保存 · 現在位置周辺の%d画面分。ページ全体は長すぎるため</item>
+    </plurals>
+    <string name="shot_long_failed">ページ全体を撮れなかった: %s</string>
+    <string name="shot_long_gone">ページはすでに画面にない</string>
+    <string name="shot_crop">切り抜き</string>
+    <string name="shot_crop_hint">上下の端をドラッグ</string>
+    <string name="shot_crop_cancel">キャンセル</string>
+    <string name="shot_crop_whole">ページ全体</string>
+    <string name="shot_crop_done">完了</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_modem_map">地図</string>
+    <string name="modem_map_layers">レイヤー</string>
+    <string name="modem_map_cell">セル</string>
+    <string name="modem_map_handover">ハンドオーバー</string>
+    <string name="modem_map_handover_marks">ハンドオーバー</string>
+    <string name="modem_map_idle">通信なし</string>
+    <string name="modem_map_labels">ラベル</string>
+    <string name="modem_map_label_values">値</string>
+    <string name="modem_map_label_down">DL</string>
+    <string name="modem_map_label_up">UL</string>
+    <string name="modem_map_motion">移動速度</string>
+    <string name="modem_map_none_in_view">表示範囲に軌跡なし</string>
+    <string name="modem_map_find">eNB、gNB、セル、PCI</string>
+    <string name="modem_map_find_open">基地局とセルを検索</string>
+    <string name="modem_map_nsa_leg">NSA の 5G 信号</string>
+    <string name="modem_map_served_title">基地局とセル</string>
+    <string name="modem_map_served_none">まだどのセルにも接続していない</string>
+    <string name="modem_map_served_times">×%1$d</string>
+    <string name="modem_map_export">軌跡を CSV でエクスポート</string>
+    <string name="modem_map_export_share">軌跡を共有</string>
+    <string name="modem_map_export_failed">軌跡を書き込めなかった: %1$s</string>
+    <plurals name="modem_map_handover_count">
+        <item quantity="one">ハンドオーバー %d 回</item>
+        <item quantity="other">ハンドオーバー %d 回</item>
+    </plurals>
+    <string name="modem_map_no_fix">GPS 測位なし</string>
+    <string name="modem_map_km">%1$s km</string>
+    <string name="modem_map_m">%1$d m</string>
+    <string name="modem_map_more_cells">他 %1$d 件</string>
+    <string name="modem_map_gps">GPS</string>
+    <string name="modem_gps_all">衛星とネットワーク</string>
+    <string name="modem_gps_satellites">衛星のみ</string>
+    <string name="modem_gps_network">ネットワークのみ</string>
+    <string name="gps_guard">なりすまし検出</string>
+    <string name="gps_spoofed">GPS なりすまし · ネットワーク</string>
+    <string name="gps_spoofed_no_place">GPS なりすまし · 位置なし</string>
+</resources>
