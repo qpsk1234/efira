@@ -189,7 +189,9 @@ class ModemMonitor(
         // Live detection-filter hits: a journal line in the log file, and a notification if the rule asks.
         onDetection = { detection ->
             ModemJournal.event("Detect", detection.detail, detection.slot)
-            if (detection.rule.notify) DetectNotifier.notify(context, detection)
+            val logPath = synchronized(sessionLock) { live.value }?.file?.path
+            DetectHistory.record(context, DetectRecord(detection.at, detection.slot, detection.detail, logPath))
+            if (detection.rule.notify) DetectNotifier.notify(context, detection, logPath)
         }
     }
     private val sessionLock = Any()

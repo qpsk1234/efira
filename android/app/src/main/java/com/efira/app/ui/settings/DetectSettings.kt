@@ -22,7 +22,11 @@ import com.efira.app.modem.Rat
 
 /** Detection filter rules: list with enable switches, and an editor dialog per rule. */
 @Composable
-internal fun DetectSettingsGroup(settings: Settings) {
+internal fun DetectSettingsGroup(services: com.efira.app.EfiraApp.Services) {
+    val settings = services.settings
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.efira.app.modem.DetectHistory.load(context) }
+    val history by com.efira.app.modem.DetectHistory.records.collectAsStateWithLifecycle()
     val rules by settings.detectFilters.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<DetectRule?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -45,6 +49,25 @@ internal fun DetectSettingsGroup(settings: Settings) {
                     })
                 },
             )
+        }
+    }
+
+    if (history.isNotEmpty()) {
+        SettingsGroup(stringResource(R.string.detect_history)) {
+            for (record in history.take(20)) {
+                SettingsRow(
+                    record.detail,
+                    plain(java.text.SimpleDateFormat("MM/dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(record.at))),
+                    onClick = {
+                        services.modemPlayer.openAt(record.logPath, record.at) { failure ->
+                            android.widget.Toast.makeText(context, com.efira.app.ui.modem.logFailure(context, failure), android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
+                )
+            }
+            StackedRow(stringResource(R.string.detect_history_clear), null) {
+                SetButton(stringResource(R.string.detect_history_clear), { com.efira.app.modem.DetectHistory.clear(context) }, Modifier.fillMaxWidth())
+            }
         }
     }
 

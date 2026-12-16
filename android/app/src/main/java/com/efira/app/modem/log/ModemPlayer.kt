@@ -212,6 +212,26 @@ class ModemPlayer(private val monitor: ModemMonitor, private val scope: Coroutin
     fun open(file: File, onFailure: (Exception) -> Unit, trim: Boolean = false) = load(onFailure, trim) { file }
 
     /**
+     * Opens the log at [logPath] held at [at] (a detection's moment), or holds the live session there when it is
+     * that log. [sent] signals the UI to show the modem page.
+     */
+    fun openAt(logPath: String?, at: Long, onFailure: (Exception) -> Unit) {
+        val live = monitor.session.value
+        if (live != null && (logPath == null || live.file.path == logPath) && at >= live.firstAt) {
+            hold(at)
+            sentLog.value = true
+            return
+        }
+        val file = logPath?.let { File(it) }?.takeIf { it.isFile }
+        if (file == null) {
+            onFailure(IllegalStateException("log gone"))
+            return
+        }
+        sentLog.value = true
+        load(onFailure, at = at) { file }
+    }
+
+    /**
      * Opens a log shared from another app (a messenger, a file manager…): [copy] brings it onto the app's storage, then
      * it opens as in [open]. [sent] signals the UI to open it.
      */
@@ -228,7 +248,7 @@ class ModemPlayer(private val monitor: ModemMonitor, private val scope: Coroutin
         sentLog.value = false
     }
 
-    private fun load(onFailure: (Exception) -> Unit, trim: Boolean = false, file: () -> File) {
+    private fun load(onFailure: (Exception) -> Unit, trim: Boolean = false, at: Long? = null, file: () -> File) {
         stop()
         loader?.cancel()
         trimmed.value = null
@@ -242,7 +262,7 @@ class ModemPlayer(private val monitor: ModemMonitor, private val scope: Coroutin
                     // Cancelled (another log opened meanwhile): stop reading instead of loading two at once.
                     ModemSession.load(log, monitor.decoder, monitor.gnbLengths) { ensureActive(); progress.value = it }
                 }
-                held.value = Cursor(session, session.openingAt() ?: session.firstAt, log = log)
+                held.value = Cursor(session, at?.coerceIn(session.firstReadingAt ?: session.firstAt, session.lastAt) ?: session.openingAt() ?: session.firstAt, log = log)
                 if (trim) startTrim()
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure

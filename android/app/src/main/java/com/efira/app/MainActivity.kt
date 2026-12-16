@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
         val updating = savedInstanceState == null && (updater.compilingAtLaunch() || updater.installAtLaunch())
         // A fresh start (not a rotation or a return from the background) begins a new modem log.
         if (savedInstanceState == null && !updating) app.services.modem.opened()
-        if (savedInstanceState == null && !updating) openSentLog(intent)
+        if (savedInstanceState == null && !updating) { openSentLog(intent); openDetection(intent) }
         splashUp = savedInstanceState == null
         val splashAnimated = app.services.settings.splashAnimation.value
         if (splashUp && !updating) {
@@ -201,6 +201,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openSentLog(intent)
+        openDetection(intent)
+    }
+
+    /** A detection notification: open its log held at the detection's moment. */
+    private fun openDetection(intent: Intent?) {
+        val at = intent?.getLongExtra(com.efira.app.modem.DetectNotifier.EXTRA_DETECT_AT, 0L) ?: 0L
+        if (at <= 0L) return
+        intent?.removeExtra(com.efira.app.modem.DetectNotifier.EXTRA_DETECT_AT)
+        val services = (application as EfiraApp).services
+        services.modemPlayer.openAt(intent?.getStringExtra(com.efira.app.modem.DetectNotifier.EXTRA_DETECT_LOG), at) { failure ->
+            android.widget.Toast.makeText(this, com.efira.app.ui.modem.logFailure(this, failure), android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     /**

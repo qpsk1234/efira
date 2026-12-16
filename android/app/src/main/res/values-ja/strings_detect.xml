@@ -29,4 +29,6 @@
     <string name="detect_delete">削除</string>
     <string name="detect_cancel">キャンセル</string>
     <string name="detect_empty">フィルターはまだありません</string>
+    <string name="detect_history">検知履歴</string>
+    <string name="detect_history_clear">履歴を消去</string>
 </resources>

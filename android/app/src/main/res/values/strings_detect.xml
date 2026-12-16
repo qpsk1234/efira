@@ -29,4 +29,6 @@
     <string name="detect_delete">Delete</string>
     <string name="detect_cancel">Cancel</string>
     <string name="detect_empty">No filters yet</string>
+    <string name="detect_history">Detection history</string>
+    <string name="detect_history_clear">Clear history</string>
 </resources>

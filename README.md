@@ -16,6 +16,24 @@ A mobile network monitor for Android that reads straight from the modem.
 > Efira is in beta: some parts are unfinished, and you may run into bugs. Reports are welcome in
 > [Issues](https://github.com/reyzzxx/efira/issues).
 
+## This fork
+
+This is a personal fork of [reyzzxx/efira](https://github.com/reyzzxx/efira) with custom modifications, kept on the
+`fix/shannon-nr-dc-scg` branch. It is not an official build; debug APKs are attached to this fork's
+[Releases](https://github.com/qpsk1234/efira/releases) (package `com.efira.app.debug`, installs beside the official app).
+
+Custom changes:
+
+- **Shannon NR-DC**: the secondary cell group (e.g. n257 mmWave on Pixel) is shown — SCG carriers from metrics
+  55/42 gated by MAC setup flags, PSCell/SCell beam and levels from metrics 49/53, and PHY per-carrier summaries
+  widened from four to eight carriers.
+- **Detection filters**: rules per SIM/PLMN matching band, ARFCN range and PCI, firing on PCell/SCell/Neighbour,
+  SIB5, SIB24/SIB4 or measurement objects. A hit leaves a `Detect` flag in the log timeline (also recomputed when
+  a log is replayed, no raw DIAG needed), a journal line in the live log, and optionally a notification; repeats
+  are suppressed while the carrier stays and for a cooldown after it leaves. Tapping the notification or an entry
+  in the detection history opens the log at that moment.
+- **Japanese localization** (`values-ja`) and a language setting (system / English / Japanese).
+
 ## What it reads
 
 | With | Efira reads |
