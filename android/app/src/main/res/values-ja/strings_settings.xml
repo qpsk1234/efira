@@ -132,4 +132,8 @@
     <string name="update_failed_install">インストールに失敗</string>
     <string name="update_installing_at_launch">%s へアップデート中</string>
 
+    <string name="set_language">言語</string>
+    <string name="set_language_hint">アプリの言語。「システム」は端末の設定に従う（英語または日本語）。</string>
+    <string name="set_language_system">システム</string>
+
 </resources>

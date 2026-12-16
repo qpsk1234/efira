@@ -178,6 +178,11 @@ class Settings(private val context: Context) {
     private val _theme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM)
     val theme: StateFlow<ThemeMode> = _theme
 
+    /** App language: "system", "en" or "ja" (core.EnglishOnly reads the pref directly at attach). */
+    val appLanguage: Stored<String> = run {
+        Stored(prefs.getString("appLanguage", null) ?: "system") { prefs.edit().putString("appLanguage", it).apply() }
+    }
+
     /** Glass panels; on by default unless the system asks for less transparency. */
     private val _glass = MutableStateFlow(prefs.getBoolean("glass", !reduceTransparency()))
     val glass: StateFlow<Boolean> = _glass

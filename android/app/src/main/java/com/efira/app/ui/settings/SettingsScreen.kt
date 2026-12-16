@@ -45,6 +45,7 @@ fun SettingsScreen(services: EfiraApp.Services, onShowFile: (CellFiles.Entry) ->
     val colors = appColors
     val settings = services.settings
     val theme by settings.theme.collectAsStateWithLifecycle()
+    val appLanguage by settings.appLanguage.state.collectAsStateWithLifecycle()
     val glassOn by settings.glass.collectAsStateWithLifecycle()
     val splashOn by settings.splashAnimation.state.collectAsStateWithLifecycle()
     val barButtonRight by settings.barButtonRight.state.collectAsStateWithLifecycle()
@@ -102,6 +103,22 @@ fun SettingsScreen(services: EfiraApp.Services, onShowFile: (CellFiles.Entry) ->
                                 // A snapshot of the old screen fades out over the new theme, only on an actual change.
                                 if (themeFade != null && picked != theme) themeFade.change(activity?.window) { settings.setTheme(picked) }
                                 else settings.setTheme(picked)
+                            },
+                        )
+                    }
+                    StackedRow(stringResource(R.string.set_language), plain(stringResource(R.string.set_language_hint))) {
+                        Segmented(
+                            listOf(
+                                Segment("system", stringResource(R.string.set_language_system)),
+                                Segment("en", "English"),
+                                Segment("ja", "日本語"),
+                            ),
+                            appLanguage,
+                            { picked ->
+                                if (picked != appLanguage) {
+                                    settings.appLanguage.set(picked)
+                                    activity?.recreate()
+                                }
                             },
                         )
                     }

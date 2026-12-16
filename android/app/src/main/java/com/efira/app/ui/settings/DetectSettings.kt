@@ -35,12 +35,16 @@ internal fun DetectSettingsGroup(settings: Settings) {
             StackedRow(stringResource(R.string.detect_empty), null) {}
         }
         for (rule in rules) {
-            SwitchRow(rule.name.ifEmpty { rule.summary() }, rule.summary(), rule.enabled) { on ->
-                settings.detectFilters.set(rules.map { if (it.id == rule.id) it.copy(enabled = on) else it })
-            }
-            StackedRow(rule.name.ifEmpty { rule.summary() }, plain(rule.summary())) {
-                SetButton(stringResource(R.string.detect_edit), { editing = rule }, Modifier.fillMaxWidth())
-            }
+            SettingsRow(
+                rule.name.ifEmpty { rule.summary() }, plain(rule.summary()),
+                onClick = { editing = rule },
+                trailing = {
+                    SetButton(stringResource(R.string.detect_edit), { editing = rule }, size = BtnSize.SM)
+                    AppSwitch(rule.enabled, onToggle = {
+                        settings.detectFilters.set(rules.map { if (it.id == rule.id) it.copy(enabled = !rule.enabled) else it })
+                    })
+                },
+            )
         }
     }
 

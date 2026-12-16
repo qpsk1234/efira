@@ -132,4 +132,8 @@
     <string name="update_failed_install">Install failed</string>
     <string name="update_installing_at_launch">Updating to %s</string>
 
+    <string name="set_language">Language</string>
+    <string name="set_language_hint">The app\'s language; system follows the phone (English or Japanese).</string>
+    <string name="set_language_system">System</string>
+
 </resources>
