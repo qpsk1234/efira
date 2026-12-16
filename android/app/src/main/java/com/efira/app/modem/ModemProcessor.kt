@@ -126,7 +126,7 @@ class ModemProcessor(
             val named = when {
                 MessageCarriers.isCandidate(log) -> decodeOnce(log)?.let { MessageCarriers.all(log, it) }.orEmpty()
                     .map { Triple(it.rat, it.bands, it.channel) to it.source }
-                log.layer == L3Layer.NR_RRC -> decodeOnce(log)?.let { tree ->
+                log.layer == L3Layer.NR_RRC && (log.name == "RRCReconfiguration" || log.name == "SIB4") -> decodeOnce(log)?.let { tree ->
                     val out = ArrayList<Pair<Triple<Rat, List<Int>, Int>, String>>()
                     fun walk(node: AsnNode) {
                         if (node.name == "measObjectNR") {

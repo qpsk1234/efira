@@ -34,17 +34,31 @@ data class DetectRule(
     /** Minutes before the same carrier may flag again after leaving; 0 = as soon as it returns. */
     val cooldownMin: Int = 10,
 ) {
-    fun matches(slot: Int, plmn: String?, rat: Rat, band: Int?, arfcn: Int?, pci: Int?, kind: DetectKind): Boolean {
+    fun matches(
+        slot: Int, plmn: String?, rat: Rat, band: Int?, arfcn: Int?, pci: Int?, kind: DetectKind,
+        /** Readings know their PLMN (or its absence); a named carrier doesn't, so PLMN only gates readings. */
+        plmnStrict: Boolean = true,
+    ): Boolean {
         if (!enabled || kind !in kinds) return false
         if (this.slot != null && this.slot != slot) return false
-        if (this.plmn != null && plmn != null && this.plmn != plmn) return false
+        if (this.plmn != null && (plmn != this.plmn) && (plmnStrict || plmn != null)) return false
         if (this.rat != null && this.rat != rat) return false
-        if (this.band != null && band != null && this.band != band) return false
-        if (this.band != null && band == null && arfcn == null) return false
+        if (this.band != null && !bandMatches(rat, band, arfcn)) return false
         if (arfcnMin != null && (arfcn == null || arfcn < arfcnMin)) return false
         if (arfcnMax != null && (arfcn == null || arfcn > arfcnMax)) return false
         if (this.pci != null && pci != this.pci) return false
         return true
+    }
+
+    /** The rule's band against a carrier: its stated band, else the bands its channel can belong to. */
+    private fun bandMatches(rat: Rat, band: Int?, arfcn: Int?): Boolean {
+        if (band != null) return band == this.band
+        if (arfcn == null) return false
+        return when (rat) {
+            Rat.NR -> this.band in com.efira.app.modem.qc.nrBandsForArfcn(arfcn.toLong())
+            Rat.LTE -> com.efira.app.modem.qc.lteBandForEarfcn(arfcn) == this.band
+            else -> false
+        }
     }
 
     /** One line for the settings list: "SIM1 · 440-10 · n257 · 2070015–2074983 · PCI 848". */
@@ -165,7 +179,7 @@ class Detector(private val rules: () -> List<DetectRule>) {
         val out = ArrayList<Detection>()
         for (rule in rules()) {
             val bandHit = rule.band == null || band == rule.band || rule.band in bands
-            if (!bandHit || !rule.matches(slot, null, rat, rule.band ?: band, channel, null, kind)) continue
+            if (!bandHit || !rule.matches(slot, null, rat, band, channel, null, kind, plmnStrict = false)) continue
             val key = Key(rule.id, slot, kind, rat, channel, null)
             if (cooled(rule, key, at)) {
                 lastFired[key] = at

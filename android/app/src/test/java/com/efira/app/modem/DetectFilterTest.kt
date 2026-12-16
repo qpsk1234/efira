@@ -63,6 +63,20 @@ class DetectFilterTest {
     }
 
     @Test
+    fun unknownBandNeighbourMatchesByChannelOnly() {
+        // A neighbour with no stated band: the channel decides, not "any band rule".
+        val neighbour = RadioCell(rat = Rat.NR, role = CellRole.NEIGHBOUR, pci = 10, arfcn = 636_000, rsrp = -100.0)
+        val n1 = DetectRule(id = 2, name = "n1", rat = Rat.NR, band = 1)
+        assertTrue(Detector { listOf(n1) }.onReading(snapshot(0, listOf(pcell(), neighbour))).isEmpty())
+        val n78 = DetectRule(id = 3, name = "n78", rat = Rat.NR, band = 78, kinds = setOf(DetectKind.NEIGHBOUR))
+        assertEquals(1, Detector { listOf(n78) }.onReading(snapshot(0, listOf(pcell(), neighbour))).size)
+        // A PLMN rule does not fire on a reading whose PLMN is unknown.
+        val plmnRule = DetectRule(id = 4, name = "x", plmn = "440-10", rat = Rat.NR, band = 78)
+        val noPlmn = RadioCell(rat = Rat.NR, role = CellRole.PRIMARY, pci = 100, arfcn = 636_000, band = 78)
+        assertTrue(Detector { listOf(plmnRule) }.onReading(snapshot(0, listOf(noPlmn))).isEmpty())
+    }
+
+    @Test
     fun jsonRoundTrip() {
         val rules = listOf(rule.copy(kinds = setOf(DetectKind.PCELL, DetectKind.SIB5)))
         assertEquals(rules, DetectRule.read(DetectRule.write(rules)))
