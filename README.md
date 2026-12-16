@@ -18,6 +18,8 @@ A mobile network monitor for Android that reads straight from the modem.
 
 ## This fork
 
+[日本語版 README](README.ja.md)
+
 This is a personal fork of [reyzzxx/efira](https://github.com/reyzzxx/efira) with custom modifications, kept on the
 `fix/shannon-nr-dc-scg` branch. It is not an official build; debug APKs are attached to this fork's
 [Releases](https://github.com/qpsk1234/efira/releases) (package `com.efira.app.debug`, installs beside the official app).

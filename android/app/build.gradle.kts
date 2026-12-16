@@ -108,8 +108,8 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
-    // English only: drop the libraries' other translations too.
-    androidResources.localeFilters += "en"
+    // English and Japanese only: drop the libraries' other translations too.
+    androidResources.localeFilters += listOf("en", "ja")
 
     signingConfigs {
         if (keystoreProperties.containsKey("storeFile")) {
