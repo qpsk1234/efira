@@ -29,7 +29,7 @@ object ModemJournal {
     fun event(title: String, detail: String?, slot: Int = -1) = put(if (detail.isNullOrEmpty()) title else "$title: $detail", slot, once = false)
 
     /** Script event names: "Title" or "Title: detail" at the start of an app line. */
-    val SCRIPT_EVENT = Regex("^((?:Http_(?:Get|Post)|Ftp_(?:Download|Upload))_(?:Start|Connect|FirstData|Success|Failure)|Ping_(?:Start|End|Failure)|Mark)(?:: (.*))?$", RegexOption.DOT_MATCHES_ALL)
+    val SCRIPT_EVENT = Regex("^((?:Http_(?:Get|Post)|Ftp_(?:Download|Upload))_(?:Start|Connect|FirstData|Success|Failure)|Ping_(?:Start|End|Failure)|Mark|Detect)(?:: (.*))?$", RegexOption.DOT_MATCHES_ALL)
 
     /** Event name for a numbered location mark; logged like script events. */
     const val MARK = "Mark"

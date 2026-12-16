@@ -301,6 +301,15 @@ class Settings(private val context: Context) {
             prefs.edit().putString("modemSignallingTemplates", L3FilterTemplate.write(it)).apply()
         }
     }
+    /** Detection filter rules (modem.DetectRule); none by default. Kept in DetectFilters for the processor. */
+    val detectFilters: Stored<List<com.efira.app.modem.DetectRule>> = run {
+        val initial = com.efira.app.modem.DetectRule.read(prefs.getString("detectFilters", null))
+        com.efira.app.modem.DetectFilters.rules = initial
+        Stored(initial) {
+            com.efira.app.modem.DetectFilters.rules = it
+            prefs.edit().putString("detectFilters", com.efira.app.modem.DetectRule.write(it)).apply()
+        }
+    }
     /** Root read rate, for the screen and the log alike. */
     val modemRate: Stored<ModemRate> = enumValue("modemRate", ModemRate.SECOND, ModemRate.entries) { it.key }
     /** LTE timing advance unit without root ([TaStep]); the modem's own values keep the standard one. */

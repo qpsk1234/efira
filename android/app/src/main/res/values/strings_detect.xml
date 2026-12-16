@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detect_channel">Detection filters</string>
+    <string name="detect_title">Carrier detected</string>
+    <string name="detect_group">Detection filters</string>
+    <string name="detect_hint">Flag a carrier by band, ARFCN range or PCI: a Detect mark in the log and, if wanted, a notification. Repeats are suppressed while it stays, then for the cooldown.</string>
+    <string name="detect_add">Add filter</string>
+    <string name="detect_edit">Edit filter</string>
+    <string name="detect_name">Name</string>
+    <string name="detect_slot">SIM</string>
+    <string name="detect_slot_any">Either</string>
+    <string name="detect_plmn">PLMN (440-10)</string>
+    <string name="detect_rat">Radio</string>
+    <string name="detect_rat_any">NR/LTE</string>
+    <string name="detect_band">Band</string>
+    <string name="detect_arfcn_min">ARFCN from</string>
+    <string name="detect_arfcn_max">ARFCN to</string>
+    <string name="detect_pci">PCI</string>
+    <string name="detect_events">Detect on</string>
+    <string name="detect_kind_pcell">PCell</string>
+    <string name="detect_kind_scell">SCell</string>
+    <string name="detect_kind_neighbour">Neighbour</string>
+    <string name="detect_kind_sib5">SIB5</string>
+    <string name="detect_kind_sib24">SIB24/SIB4</string>
+    <string name="detect_kind_meas">Meas. object</string>
+    <string name="detect_notify">Notify</string>
+    <string name="detect_cooldown">Cooldown (min)</string>
+    <string name="detect_save">Save</string>
+    <string name="detect_delete">Delete</string>
+    <string name="detect_cancel">Cancel</string>
+    <string name="detect_empty">No filters yet</string>
+</resources>

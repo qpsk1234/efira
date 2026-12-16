@@ -79,6 +79,10 @@ class ModemProcessor(
     private var namedLater = false
     /** A reading dropped the released connection's ports ([CsiPortsTracker.serving]); the next batch reports them. */
     private var portsMoved = false
+    /** Detection filters (DetectFilter.kt): flagged carriers become "Detect" events, live and on replay alike. */
+    private val detector = Detector { DetectFilters.rules }
+    /** Live detections, for the notification and the journal line; null on replay. */
+    var onDetection: ((Detection) -> Unit)? = null
     private val accesses = RachTracker()
     private val sessions = SessionTracker()
     private val calls = VolteTracker(::decodeOnce)
@@ -114,7 +118,46 @@ class ModemProcessor(
         var asked = false
         var made = false
         var framed = false
-        val marked = fresh.flatMap { log ->
+        val detected = ArrayList<ModemEvent>()
+        if (DetectFilters.rules.any { it.enabled }) for (log in fresh) {
+            if (log !is L3Message) continue
+            val slot = log.sim - 1
+            if (slot < 0) continue
+            val named = when {
+                MessageCarriers.isCandidate(log) -> decodeOnce(log)?.let { MessageCarriers.all(log, it) }.orEmpty()
+                    .map { Triple(it.rat, it.bands, it.channel) to it.source }
+                log.layer == L3Layer.NR_RRC -> decodeOnce(log)?.let { tree ->
+                    val out = ArrayList<Pair<Triple<Rat, List<Int>, Int>, String>>()
+                    fun walk(node: AsnNode) {
+                        if (node.name == "measObjectNR") {
+                            node.children.firstOrNull { it.name == "ssbFrequency" }?.value?.toIntOrNull()?.let { channel ->
+                                val band = node.children.firstOrNull { it.name == "freqBandIndicatorNR" }?.value?.toIntOrNull()
+                                out += Triple(Rat.NR, listOfNotNull(band), channel) to "Obj NR"
+                            }
+                        }
+                        if (log.name == "SIB4" && node.name == "interFreqCarrierFreqInfo") {
+                            node.children.firstOrNull { it.name == "dl-CarrierFreq" }?.value?.toIntOrNull()?.let { channel ->
+                                val bands = node.children.firstOrNull { it.name == "frequencyBandList" }?.children.orEmpty()
+                                    .mapNotNull { (it.value ?: it.children.firstOrNull { c -> c.name == "freqBandIndicatorNR" }?.value)?.toIntOrNull() }
+                                out += Triple(Rat.NR, bands, channel) to "SIB4"
+                            }
+                        }
+                        node.children.forEach(::walk)
+                    }
+                    walk(tree)
+                    out
+                }.orEmpty()
+                else -> emptyList()
+            }
+            for ((carrier, source) in named) {
+                val (rat, bands, channel) = carrier
+                for (detection in detector.onNamed(log.at, slot, rat, bands.firstOrNull(), bands, channel, source)) {
+                    detected += ModemEvent(detection.at, detection.slot, "Detect", detection.detail)
+                    onDetection?.invoke(detection)
+                }
+            }
+        }
+        val marked = detected + fresh.flatMap { log ->
             if (log is L3Message && broadcast.on(log)) told = true
             if (log is L3Message && gsm.on(log)) heard = true
             if (log is L3Message && umts.on(log)) umtsTold = true
@@ -171,7 +214,10 @@ class ModemProcessor(
         decoded.clear()
     }
 
-    private fun reading(snapshot: RadioSnapshot): List<ModemEvent> = snapshot.sims.flatMap { sim ->
+    private fun reading(snapshot: RadioSnapshot): List<ModemEvent> = detector.onReading(snapshot).map { detection ->
+        onDetection?.invoke(detection)
+        ModemEvent(detection.at, detection.slot, "Detect", detection.detail)
+    } + snapshot.sims.flatMap { sim ->
         if (gnbLengths != null) learnNcis(sim, gnbLengths)
         sim.diag?.let { diag ->
             val pcell = diag.nr.firstOrNull { it.pcell != false }

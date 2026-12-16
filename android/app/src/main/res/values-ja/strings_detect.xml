@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detect_channel">検知フィルター</string>
+    <string name="detect_title">キャリアを検知</string>
+    <string name="detect_group">検知フィルター</string>
+    <string name="detect_hint">バンド・ARFCN範囲・PCIでキャリアを検知し、ログにDetectフラグを残します。通知も可能です。滞在中は再通知せず、離れた後はクールダウンの間抑制します。</string>
+    <string name="detect_add">フィルターを追加</string>
+    <string name="detect_edit">フィルターを編集</string>
+    <string name="detect_name">名前</string>
+    <string name="detect_slot">SIM</string>
+    <string name="detect_slot_any">どちらでも</string>
+    <string name="detect_plmn">PLMN (440-10)</string>
+    <string name="detect_rat">無線方式</string>
+    <string name="detect_rat_any">NR/LTE</string>
+    <string name="detect_band">バンド</string>
+    <string name="detect_arfcn_min">ARFCN 下限</string>
+    <string name="detect_arfcn_max">ARFCN 上限</string>
+    <string name="detect_pci">PCI</string>
+    <string name="detect_events">検知イベント</string>
+    <string name="detect_kind_pcell">PCell</string>
+    <string name="detect_kind_scell">SCell</string>
+    <string name="detect_kind_neighbour">Neighbour</string>
+    <string name="detect_kind_sib5">SIB5</string>
+    <string name="detect_kind_sib24">SIB24/SIB4</string>
+    <string name="detect_kind_meas">測定オブジェクト</string>
+    <string name="detect_notify">通知する</string>
+    <string name="detect_cooldown">クールダウン (分)</string>
+    <string name="detect_save">保存</string>
+    <string name="detect_delete">削除</string>
+    <string name="detect_cancel">キャンセル</string>
+    <string name="detect_empty">フィルターはまだありません</string>
+</resources>

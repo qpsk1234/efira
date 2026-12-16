@@ -185,7 +185,13 @@ class ModemMonitor(
     val gnbLengths = GnbLengths(context)
 
     /** Interprets readings and logs; shared across sessions so a new log keeps the known bearers. */
-    private val processor = ModemProcessor(decoder, gnbLengths)
+    private val processor = ModemProcessor(decoder, gnbLengths).apply {
+        // Live detection-filter hits: a journal line in the log file, and a notification if the rule asks.
+        onDetection = { detection ->
+            ModemJournal.event("Detect", detection.detail, detection.slot)
+            if (detection.rule.notify) DetectNotifier.notify(context, detection)
+        }
+    }
     private val sessionLock = Any()
 
     /** Set by [halt]; declared before [state], whose initializer reads it. */

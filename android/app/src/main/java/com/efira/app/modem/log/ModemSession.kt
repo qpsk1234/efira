@@ -325,7 +325,7 @@ class ModemSession private constructor(
         val stale = nrIdentity.stale(given)
         if (stale.isNotEmpty()) nrIdentityLeftOut[ref] = stale
         val reading = com.efira.app.modem.sec.SdmNrIdentity.without(given, stale)
-        for (event in processor.onReading(reading.snapshot)) slot(event.slot)?.let { events[it].add(event) }
+        for (event in processor.onReading(reading.snapshot)) slot(event.slot)?.let { addEvent(it, event) }
         linkHold.on(reading.snapshot)?.let { linkHelds.add(Timed(at, it)) }
         for (sim in reading.snapshot.sims) {
             val sample = sampleOf(at, sim)?.pooled(pool) ?: continue
@@ -351,7 +351,7 @@ class ModemSession private constructor(
         if (parsed.isEmpty()) return
         val changes = processor.onLogs(parsed)
         for (message in changes.messages) slot(message.sim - 1)?.let { messages[it].add(message) }
-        for (event in changes.events) slot(event.slot)?.let { events[it].add(event) }
+        for (event in changes.events) slot(event.slot)?.let { addEvent(it, event) }
         changes.rach?.let { rach.add(Timed(at, it)) }
         changes.sessions?.let { agreed.add(Timed(at, it)) }
         changes.prefixes?.let { prefixes.add(Timed(at, it)) }
@@ -365,6 +365,13 @@ class ModemSession private constructor(
         changes.vendors?.let { vendors.add(Timed(at, it)) }
         changes.frames?.let { frames.add(Timed(at, it)) }
         changes.umts?.let { umts.add(Timed(at, it)) }
+    }
+
+    /** "Detect" flags already in the timeline: the stored journal line and the replay recomputation are one flag. */
+    private val detectSeen = HashSet<String>()
+    private fun addEvent(slot: Int, event: ModemEvent) {
+        if (event.title == "Detect" && !detectSeen.add("${event.at / 1000} ${event.slot} ${event.detail}")) return
+        events[slot].add(event)
     }
 
     private fun ingestNote(note: NoteRecord) {
@@ -389,7 +396,7 @@ class ModemSession private constructor(
         val event = if (named != null) ModemEvent(line.at, line.slot, named.groupValues[1], named.groupValues[2].ifEmpty { null })
         else ModemEvent(line.at, line.slot, APP_TITLE, line.text)
         val target = slot(line.slot)
-        if (target != null) events[target].add(event) else for (track in events) track.add(event)
+        if (target != null) addEvent(target, event) else for (index in events.indices) addEvent(index, event)
     }
 
     private fun ingestUnmark(record: UnmarkRecord) {

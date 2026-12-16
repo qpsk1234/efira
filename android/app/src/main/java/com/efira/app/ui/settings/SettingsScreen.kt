@@ -120,6 +120,7 @@ fun SettingsScreen(services: EfiraApp.Services, onShowFile: (CellFiles.Entry) ->
                     }
                 }
                 FilesSettingsGroup(services.cellFiles, onShowFile)
+                DetectSettingsGroup(settings)
 
                 // Qualcomm with root: DIAG over DCI (coexists with other diagnostic apps) or memory-device mode; a
                 // change restarts the helper. Raw diagnostics in logs are off by default: logs grow many times larger.
