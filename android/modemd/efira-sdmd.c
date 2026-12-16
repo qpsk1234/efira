@@ -60,7 +60,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "43"
+#define VERSION "44"
 #define DM_PORT "/dev/umts_dm0"
 #define DMD_SERVICE "DM-daemon"
 #define IDLE_MS 20000
@@ -1088,13 +1088,15 @@ static void packet(const uint8_t *p, int n) {
         /* 0xF1: 13, 14, 15 NR MAC, RLC, PDCP throughput (once a second), 20 an NR random access (its RAR's timing
          * advance), 31 the best NR cell, 32 NR neighbours on the serving frequency, 33 on others, 35 the secondary
          * carriers (the SCG's beside LTE, the SCells in SA), 43 the NR serving cells' RRC, 44 the NR primary cell's
-         * configuration (the MCG's), 55 the PSCell's beside LTE; 0xF2: 28 NR downlink statistics (several times a
+         * configuration (the MCG's), 55 the PSCell's beside LTE, 49 and 53 the NR-DC secondary group's best cell
+         * (the PSCell) and its SCells as 31 and 35 are the MCG's (v44: without them the SCG SCells had no levels
+         * or beam, and the PSCell no PCI, on a Pixel 10 Pro Fold); 0xF2: 28 NR downlink statistics (several times a
          * second), 40 and 42 the SCells' configurations (MCG's, SCG's), 52 the NR RRC state (on change). */
         /* v33: an older interface (ICD 7.00, Exynos 2200) numbers some differently: the serving cells' RRC is 0xF1
          * 42 there (43 the primary cell's configuration), the NR RRC state 0xF2 47, an SCell's configuration 0xF2
          * 173. Kept under their own numbers; the app knows which interface it reads. */
         int wanted = command == 0xf1
-            ? (id == 13 || id == 14 || id == 15 || id == 20 || id == 31 || id == 32 || id == 33 || id == 35 || id == 42 || id == 43 || id == 44 || id == 55)
+            ? (id == 13 || id == 14 || id == 15 || id == 20 || id == 31 || id == 32 || id == 33 || id == 35 || id == 42 || id == 43 || id == 44 || id == 49 || id == 53 || id == 55)
             : (id == 28 || id == 40 || id == 42 || id == 47 || id == 52 || id == 173);
         /* Physical-layer records (0xF2 28, the slot records) come without a SIM (radio 0) and are kept so; the app
          * assigns them to their SIM, which 28 names in byte 6 (the slot, from 0). 28 comes per cell, byte 7 the

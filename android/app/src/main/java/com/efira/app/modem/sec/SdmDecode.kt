@@ -133,6 +133,9 @@ object SdmDecode {
     private const val NR_CONFIG = 44
     /** The same for the SCG's PSCell in NSA and NR-DC (44 is the MCG's; in NSA it is not refreshed and keeps SA values). */
     private const val NR_SCG_CONFIG = 55
+    /** NR-DC's secondary group measured, as 31 and 35 are the MCG's: its best cell (the PSCell) and its SCells. */
+    private const val NR_SCG_BEST_CELL = 49
+    private const val NR_SCG_CARRIERS = 53
     private const val NR_RACH = 20
     /** PRACH as sent: configuration index, power (no SIM). */
     private const val NR_PRACH = 12
@@ -761,6 +764,8 @@ object SdmDecode {
                 // whether it is up now ([standalone]). An older interface numbers these differently.
                 scgConfig = item(METRIC, NR_SCG_CONFIG, fresh = false).takeIf { !older },
                 scgScellConfig = item(METRIC2, NR_SCG_SCELL_CONFIG, fresh = false).takeIf { !older },
+                scgBest = item(METRIC, NR_SCG_BEST_CELL).takeIf { !older },
+                scgCarriers = item(METRIC, NR_SCG_CARRIERS).takeIf { !older },
                 macSetup = if (older) emptySet() else mac?.let { macScells(it, nsa = false).map { rate -> rate.index }.toSet() }.orEmpty(),
             )
             if (sa == null && !raw.known) return null
@@ -1373,7 +1378,8 @@ object SdmDecode {
     fun standalone(
         rrc: Bytes?, best: Bytes?, scells: Bytes?, neighbours: List<Bytes>, config: Bytes?, scellConfig: Bytes? = null,
         olderScells: List<ScellConfig> = emptyList(),
-        scgConfig: Bytes? = null, scgScellConfig: Bytes? = null, macSetup: Set<Int> = emptySet(),
+        scgConfig: Bytes? = null, scgScellConfig: Bytes? = null, scgBest: Bytes? = null, scgCarriers: Bytes? = null,
+        macSetup: Set<Int> = emptySet(),
         /**
          * An older interface's list ([NR_SERVING_OLDER]): briefly after a PCell change it names the new cell with the
          * previous cell's band and identity (seen on an Exynos 2200 for about a second). It is used only while its band
@@ -1412,7 +1418,8 @@ object SdmDecode {
         }
         val mcg = secondary.map { it.asScell(scellConfigs) }
         val heardNeighbours = neighbours.flatMap(::nrNeighbours)
-        val group = nrDcCarriers(primary, mcg, heard, scellConfigs, heardNeighbours, scgConfig, scgScellConfig, macSetup)
+        val group = nrDcCarriers(primary, mcg, heard, scellConfigs, heardNeighbours, scgConfig, scgScellConfig,
+            scgBest?.let(::nrServingMeasured), scgCarriers?.let(::nrCarriers).orEmpty(), macSetup)
         for (carrier in mcg + group) {
             carriers += carrier
             cells += RadioCell(
@@ -1432,14 +1439,16 @@ object SdmDecode {
     /**
      * NR-DC's secondary group in SA, PSCell first, from its configurations (55 and 0xF2 42) while metric 13 marks
      * the cells set up ([standalone]). 55 names no PCI or index: the PSCell's index is the set-up one the MCG (35,
-     * 0xF2 40) and the group's SCells (42) do not name, and its PCI is left unknown (-1) for RRC's sync to fill
-     * ([com.efira.app.modem.withPscell]), unless a neighbour on its carrier's channel is plainly it. An SCell's
-     * levels come from a neighbour with its PCI inside its carrier, where measured; its channel is that neighbour's
-     * SSB channel, else the configuration's DL channel.
+     * 0xF2 40) and the group's SCells (42) do not name. Its PCI, beam and levels come from metric 49, the group's
+     * best cell as 31 is the MCG's (helper v44+; before that a neighbour on its carrier's channel, else unknown
+     * (-1) for RRC's sync to fill, [com.efira.app.modem.withPscell]). An SCell's beam and levels come from metric
+     * 53, the group's carriers as 35 is the MCG's, else from a neighbour with its PCI inside its carrier; its
+     * channel is the measured SSB channel, else the configuration's DL channel.
      */
     private fun nrDcCarriers(
         primary: NrCarrier, mcg: List<NrCarrier>, heard: List<NrCarrier>, mcgConfigs: List<ScellConfig>,
-        neighbours: List<Neighbour>, scgConfig: Bytes?, scgScellConfig: Bytes?, macSetup: Set<Int>,
+        neighbours: List<Neighbour>, scgConfig: Bytes?, scgScellConfig: Bytes?,
+        scgBest: NrCarrier?, scgHeard: List<NrCarrier>, macSetup: Set<Int>,
     ): List<NrCarrier> {
         val config = scgConfig?.let(::nrConfig)?.takeIf { it.downArfcn != null && it.downMhz != null } ?: return emptyList()
         val scells = scgScellConfig?.let(::scellConfigs).orEmpty()
@@ -1458,19 +1467,26 @@ object SdmDecode {
         if (scells.isEmpty() && (listOf(primary) + mcg).any { config.holds(it.arfcn) }) return emptyList()
         val band = scells.firstNotNullOfOrNull { it.band } ?: nrBandForArfcn(config.downArfcn!!.toLong())
         val knownPcis = (listOf(primary) + mcg).map { it.pci }.toSet() + scells.map { it.pci }
+        val best = scgBest?.takeIf { config.holds(it.arfcn) && it.pci !in knownPcis }
         val measured = neighbours.firstOrNull { it.pci !in knownPcis && it.arfcn == config.downArfcn }
         val pscell = NrCarrier(
-            arfcn = measured?.arfcn ?: config.downArfcn!!, pci = measured?.pci ?: -1, band = measured?.band ?: band,
-            beam = measured?.beam, rsrp = measured?.rsrp, rsrq = measured?.rsrq, sinr = measured?.sinr, rssi = measured?.rssi,
-            rsrpRx = emptyList(), sinrRx = emptyList(), index = pscellIndex, config = config, scg = true, pscell = true,
+            arfcn = best?.arfcn ?: measured?.arfcn ?: config.downArfcn!!, pci = best?.pci ?: measured?.pci ?: -1,
+            band = best?.band ?: measured?.band ?: band,
+            beam = best?.beam ?: measured?.beam, rsrp = best?.rsrp ?: measured?.rsrp,
+            rsrq = best?.rsrq ?: measured?.rsrq, sinr = best?.sinr ?: measured?.sinr, rssi = best?.rssi ?: measured?.rssi,
+            rsrpRx = best?.rsrpRx.orEmpty(), sinrRx = best?.sinrRx.orEmpty(),
+            index = pscellIndex, config = config, scg = true, pscell = true,
         )
         return listOf(pscell) + scells.map { scell ->
+            val own = scgHeard.firstOrNull { it.index == scell.index && it.pci == scell.pci }
             val heardCell = neighbours.firstOrNull { it.pci == scell.pci && scell.config.holds(it.arfcn) }
             NrCarrier(
-                arfcn = heardCell?.arfcn ?: scell.config.downArfcn ?: config.downArfcn!!, pci = scell.pci,
-                band = scell.band ?: heardCell?.band ?: band, beam = heardCell?.beam,
-                rsrp = heardCell?.rsrp, rsrq = heardCell?.rsrq, sinr = heardCell?.sinr, rssi = heardCell?.rssi,
-                rsrpRx = emptyList(), sinrRx = emptyList(), index = scell.index, config = scell.config, scg = true,
+                arfcn = own?.arfcn ?: heardCell?.arfcn ?: scell.config.downArfcn ?: config.downArfcn!!, pci = scell.pci,
+                band = scell.band ?: own?.band ?: heardCell?.band ?: band, beam = own?.beam ?: heardCell?.beam,
+                rsrp = own?.rsrp ?: heardCell?.rsrp, rsrq = own?.rsrq ?: heardCell?.rsrq,
+                sinr = own?.sinr ?: heardCell?.sinr, rssi = own?.rssi ?: heardCell?.rssi,
+                rsrpRx = own?.rsrpRx.orEmpty(), sinrRx = own?.sinrRx.orEmpty(),
+                index = scell.index, config = scell.config, scg = true,
             )
         }
     }

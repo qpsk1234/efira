@@ -422,8 +422,9 @@ class SdmDecodeTest {
     /**
      * NR-DC in SA, as a Pixel 10 Pro Fold logged it (2026-12-16): the MCG's n28 PCell and n3 SCell (index 1) from
      * 43/35, beside an n257 group (PSCell index 8, SCells 9–11) named only by its configurations (55, 0xF2 42 with
-     * count 3 and group 1) and metric 13's set-up cells. 55 gives no PCI, so the PSCell's is unknown here; one
-     * SCell is measured as a neighbour (32), the others are not.
+     * count 3 and group 1) and metric 13's set-up cells. The group's own measurements (49 its best cell, 53 its
+     * SCells, as 31 and 35 are the MCG's) name the PSCell (PCI 849, beam 29) and give every SCell beam and levels;
+     * one SCell is also measured as a neighbour (32), which 53 wins over.
      */
     @Test
     fun saSecondaryGroupFromItsConfigurations() {
@@ -437,6 +438,19 @@ class SdmDecodeTest {
         assertEquals(listOf(257, 257, 257), SdmDecode.scellConfigs(SdmDecode.Bytes(scellConfig)).map { it.band })
         val measured = Out().u32(32).u32(1).u8(1).u32(2_070_015).u32(120).u32(848)
             .u32(-9_000).u32(-1_100).u32(500).u32(-7_000).u8(7).apply { repeat(20) { u8(0) } }.u32(257).bytes()
+        // Metric 49, the group's best cell (31's layout): band, SSB channel, PCI 849, levels, beam 29.
+        val scgBest = Out().u32(49).u32(257).u32(2_071_671).u32(120).u32(849)
+            .u32(-6_962).u32(-1_084).u32(2_761).u32(-6_000).u8(29).apply { repeat(64) { u8(0) } }.bytes()
+        // Metric 53, the group's SCells (35's layout): index, SSB channel, PCI, band, beam, levels.
+        val scgCarriers = Out().u32(53).u32(3).apply {
+            for ((index, pci, arfcn, beam, rsrp) in listOf(
+                listOf(9, 848, 2_070_015, 20, -7_598), listOf(10, 850, 2_073_327, 29, -7_322),
+                listOf(11, 851, 2_074_983, 29, -7_424),
+            )) {
+                u16(index).u32(arfcn).u32(0).u32(pci).u32(257).u8(0).u8(beam)
+                    .u32(rsrp).u32(-1_080).u32(2_000).u32(-6_500).apply { repeat(180 - 36) { u8(0) } }
+            }
+        }.bytes()
         fun mac(setup: Set<Int>): ByteArray {
             val rates = mapOf(1 to (0 to 50_000), 8 to (31_330 to 368_141), 10 to (1_000 to 0))
             val out = Out().u32(13).u32(42_330).u32(518_141).u32(10_000).u32(100_000)
@@ -452,6 +466,8 @@ class SdmDecodeTest {
                 SdmRaw.key(0x81, 55) to item(pscellConfig, age = 30_000),
                 SdmRaw.key(0x82, 42) to item(scellConfig, age = 30_000),
                 SdmRaw.key(0x81, 32) to item(measured),
+                SdmRaw.key(0x81, 49) to item(scgBest),
+                SdmRaw.key(0x81, 53) to item(scgCarriers),
                 SdmRaw.key(0x81, 13) to item(mac(setup)),
             )))),
             sdm,
@@ -460,18 +476,22 @@ class SdmDecodeTest {
         val sim = read(setOf(1, 8, 9, 10, 11))
         assertEquals(NetworkMode.NR_SA, sim.mode)
         assertEquals(
-            listOf(372750 to 586, 2_071_671 to null, 2_070_015 to 848, 2_073_327 to 850, 2_074_983 to 851),
+            listOf(372750 to 586, 2_071_671 to 849, 2_070_015 to 848, 2_073_327 to 850, 2_074_983 to 851),
             sim.secondary.map { it.arfcn to it.pci },
         )
         assertEquals(listOf(3, 257, 257, 257, 257), sim.secondary.map { it.band })
         assertEquals(listOf(25_000, 100_000, 100_000, 100_000, 100_000), sim.secondary.map { it.bandwidthKhz })
-        assertEquals(-90.0, sim.secondary[2].rsrp!!, 1e-9)
-        assertEquals(7, sim.secondary[2].beam)
+        assertEquals(-69.62, sim.secondary[1].rsrp!!, 1e-9)
+        assertEquals(29, sim.secondary[1].beam)
+        assertEquals(-75.98, sim.secondary[2].rsrp!!, 1e-9)
+        assertEquals(20, sim.secondary[2].beam)
+        assertEquals(-73.22, sim.secondary[3].rsrp!!, 1e-9)
+        assertEquals(-74.24, sim.secondary[4].rsrp!!, 1e-9)
         // The measured SCell is not listed again as a neighbour.
         assertEquals(listOf(737), sim.neighbours.map { it.pci })
 
         val nr = sim.diag!!.nr
-        assertEquals(listOf(424, 586, -1, 848, 850, 851), nr.map { it.pci })
+        assertEquals(listOf(424, 586, 849, 848, 850, 851), nr.map { it.pci })
         assertEquals(listOf(false, false, true, true, true, true), nr.map { it.scg })
         assertEquals(listOf(false, false, true, false, false, false), nr.map { it.pscell })
         assertEquals(100, nr[2].bandwidthMhz)
