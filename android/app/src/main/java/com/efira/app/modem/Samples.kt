@@ -54,6 +54,9 @@ class Sample(
     val rxDifferences: List<Double?>? = null,
     /** GSM in a call: RxQual-sub from the SACCH report (0–7). */
     val rxQual: Double? = null,
+    /** The serving cell's band; [nrBand] the EN-DC NR leg's. */
+    val band: Int? = null,
+    val nrBand: Int? = null,
 )
 
 /**
@@ -67,7 +70,7 @@ internal fun Sample.pooled(pool: ValuePool) = Sample(
     mods = pool.of(mods), ulMods = pool.of(ulMods), ranks = pool.of(ranks),
     nrDown = pool.of(nrDown), nrUp = pool.of(nrUp), nrRsrp = pool.of(nrRsrp), nrSinr = pool.of(nrSinr),
     nrRsrq = pool.of(nrRsrq), nrRssi = pool.of(nrRssi), nrPusch = pool.of(nrPusch),
-    rat = rat, rxDifferences = pool.of(rxDifferences), rxQual = pool.of(rxQual),
+    rat = rat, rxDifferences = pool.of(rxDifferences), rxQual = pool.of(rxQual), band = band, nrBand = nrBand,
 )
 
 /** RSRP of a carrier on the second receive chain minus the first; null without both. */
@@ -107,7 +110,7 @@ internal fun sampleOf(at: Long, sim: SimRadio): Sample? {
             at = at, cellId = cell.cellId, rsrp = cell.rsrp, rsrq = cell.rsrq, sinr = cell.sinr, rssi = cell.rssi,
             s1Rsrp = scell?.rsrp, s1Sinr = scell?.sinr, s1Rssi = scell?.rssi,
             pusch = pcell?.ulPower, down = diag?.totalMbps, up = diag?.totalUlMbps, rbs = pcell?.rbs,
-            mods = pcell?.mods, ulMods = pcell?.ulMods, ranks = null, rat = Rat.NR,
+            mods = pcell?.mods, ulMods = pcell?.ulMods, ranks = null, rat = Rat.NR, band = cell.band,
         )
     }
     if (cell.rat == Rat.GSM) {
@@ -133,7 +136,7 @@ internal fun sampleOf(at: Long, sim: SimRadio): Sample? {
         nrRsrp = leg?.rsrp, nrSinr = leg?.sinr, nrRsrq = leg?.rsrq, nrRssi = leg?.rssi,
         // The leg's uplink: the cell group's PCell carrier, else any carrier that transmitted.
         nrPusch = leg?.let { diag?.nr?.let { nr -> (nr.firstOrNull { it.pcell == true && it.ulPower != null } ?: nr.firstOrNull { it.ulPower != null })?.ulPower } },
-        rat = cell.rat,
+        rat = cell.rat, band = cell.band, nrBand = leg?.band,
         rxDifferences = diag?.let { d -> d.caCarriers.ifEmpty { d.carriers.filter { it.slot == 0 } }.map(::rxDifference).takeIf { list -> list.any { it != null } } },
     )
 }

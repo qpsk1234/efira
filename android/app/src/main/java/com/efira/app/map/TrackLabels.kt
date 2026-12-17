@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import com.efira.app.modem.Geo
 import com.efira.app.modem.LatLon
+import com.efira.app.modem.Rat
 import com.efira.app.modem.Sample
 import com.efira.app.modem.log.Timed
 import kotlin.math.ceil
@@ -74,14 +75,14 @@ object TrackLabels {
     private const val STANDING_METRES = 5.0
 
     /** A reading placed on fix [fix]; its value and rates are null where it has none (or they are not labelled). */
-    private class Reading(val at: Long, val fix: Int, val number: Double?, val down: Double?, val up: Double?, val weight: Long) {
-        val labelled: Boolean get() = number != null || down != null || up != null
+    private class Reading(val at: Long, val fix: Int, val number: Double?, val down: Double?, val up: Double?, val weight: Long, val band: String? = null) {
+        val labelled: Boolean get() = number != null || down != null || up != null || band != null
     }
 
     /** A label: one reading's place, or a stop's middle reading's; [stopMs] null for a moving one. */
     private class Label(
         val lat: Double, val lon: Double, val at: Long, val fix: Int, val number: Double?, val down: Double?, val up: Double?,
-        val stopMs: Long?, val axis: Double,
+        val stopMs: Long?, val axis: Double, val band: String? = null,
     ) {
         var zoom = Int.MAX_VALUE
     }
@@ -91,7 +92,7 @@ object TrackLabels {
      * rates are labelled.
      */
     fun geoJson(
-        places: List<Timed<LatLon>>, samples: List<Sample>, value: ((Sample) -> Double?)? = null, down: Boolean = true, up: Boolean = true,
+        places: List<Timed<LatLon>>, samples: List<Sample>, value: ((Sample) -> Double?)? = null, down: Boolean = true, up: Boolean = true, band: Boolean = false, nsaLeg: Boolean = true,
     ): String {
         // Each reading on the fix its dot sits on (ModemTrack.build): the last one before it, or the next one just after.
         val readings = ArrayList<Reading>()
@@ -110,6 +111,7 @@ object TrackLabels {
                 sample.at, at, value?.invoke(sample),
                 sample.down?.takeIf { down && it >= MOVING_MBPS }, sample.up?.takeIf { up && it >= MOVING_MBPS },
                 if (gap in 1..GAP_MS) gap else 0L,
+                if (band) bandText(sample, nsaLeg) else null,
             )
         }
 
@@ -128,7 +130,7 @@ object TrackLabels {
             val last = labels.lastOrNull()
             if (last != null && last.stopMs == null && last.fix == reading.fix) labels.removeAt(labels.size - 1)
             val place = places[reading.fix].value
-            labels += Label(place.lat, place.lon, reading.at, reading.fix, reading.number, reading.down, reading.up, null, axisAt(places, reading.fix))
+            labels += Label(place.lat, place.lon, reading.at, reading.fix, reading.number, reading.down, reading.up, null, axisAt(places, reading.fix), reading.band)
         }
         spread(labels)
 
@@ -139,6 +141,7 @@ object TrackLabels {
             out.append("""{"type":"Feature","geometry":{"type":"Point","coordinates":[""").append(label.lon).append(',').append(label.lat)
             out.append("""]},"properties":{"z":""").append(label.zoom).append(""","k":""").append(label.zoom * 2 + if (label.stopMs == null) 1 else 0)
             out.append(""","h":""").append(Math.round(label.axis * 100) / 100.0).append(""","t":""").append(label.at)
+            label.band?.let { out.append(""","b":""").append(JSONObject.quote(it)) }
             label.number?.let { out.append(""","v":""").append(JSONObject.quote(valueText(it))) }
             label.down?.let { out.append(""","d":""").append(JSONObject.quote(rateText(it))) }
             label.up?.let { out.append(""","u":""").append(JSONObject.quote(rateText(it))) }
@@ -146,6 +149,16 @@ object TrackLabels {
             out.append("}}")
         }
         return if (out.isEmpty()) MapEngine.EMPTY else """{"type":"FeatureCollection","features":[$out]}"""
+    }
+
+    /** "n78", "B3", or "B3+n78" in EN-DC (the NR leg first when [nsaLeg] colours by it). */
+    private fun bandText(sample: Sample, nsaLeg: Boolean): String? {
+        val main = sample.band?.let { if (sample.rat == Rat.NR) "n$it" else "B$it" }
+        val leg = sample.nrBand?.let { "n$it" }
+        return when {
+            main != null && leg != null -> if (nsaLeg) "$leg+$main" else "$main+$leg"
+            else -> leg ?: main
+        }
     }
 
     /** The last reading of the stop starting at [from], or [from] itself when the phone did not stand there. */
@@ -186,13 +199,13 @@ object TrackLabels {
                 upSum += it * weight
             }
         }
-        if (valueTime + downTime + upTime == 0L) return null
+        if (valueTime + downTime + upTime == 0L && readings.subList(from, to + 1).all { it.band == null }) return null
         val middle = readings[(from + to) / 2]
         val place = places[middle.fix].value
         return Label(
             place.lat, place.lon, readings[from].at, -1,
             if (valueTime > 0) valueSum / valueTime else null, if (downTime > 0) downSum / downTime else null, if (upTime > 0) upSum / upTime else null,
-            readings[to].at - readings[from].at, 0.0,
+            readings[to].at - readings[from].at, 0.0, middle.band,
         )
     }
 
@@ -316,8 +329,8 @@ object TrackLabels {
  */
 object TrackLabelLayers {
     /** Label contents: the value in [unit] (null: none), the speeds [down] and [up], the cell names. */
-    data class Parts(val unit: String? = null, val down: Boolean = false, val up: Boolean = false, val cells: Boolean = false) {
-        val any: Boolean get() = unit != null || down || up
+    data class Parts(val unit: String? = null, val down: Boolean = false, val up: Boolean = false, val cells: Boolean = false, val band: Boolean = false) {
+        val any: Boolean get() = unit != null || down || up || band
     }
 
     private const val SOURCE = "modem-labels"
@@ -503,6 +516,7 @@ object TrackLabelLayers {
     /** Enabled parts in order: the condition that a label has each, and its text (marks muted when [ahead]). */
     private fun wanted(parts: Parts, ahead: String): List<Pair<Expression, Array<Expression.FormatEntry>>> {
         val wanted = ArrayList<Pair<Expression, Array<Expression.FormatEntry>>>()
+        if (parts.band) wanted += Expression.has("b") to arrayOf(Expression.formatEntry(Expression.get("b")))
         parts.unit?.let { unit -> wanted += Expression.has("v") to level(unit) }
         if (parts.down) wanted += Expression.has("d") to way(DOWN_MARK + ahead, "d")
         if (parts.up) wanted += Expression.has("u") to way(UP_MARK + ahead, "u")

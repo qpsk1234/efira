@@ -178,12 +178,14 @@ internal fun ModemMapPage(
     val values by settings.modemMapValues.state.collectAsStateWithLifecycle()
     val speedDown by settings.modemMapSpeedDown.state.collectAsStateWithLifecycle()
     val speedUp by settings.modemMapSpeedUp.state.collectAsStateWithLifecycle()
+    val bandLabel by settings.modemMapBand.state.collectAsStateWithLifecycle()
     // A track coloured by a rate labels it as that direction's speed.
     val rated = metric == TrackMetric.DOWN || metric == TrackMetric.UP
     val labelParts = com.efira.app.map.TrackLabelLayers.Parts(
         unit = if (values && metric != TrackMetric.CELL && !rated) metricUnit(metric, Rat.LTE).orEmpty() else null,
         down = speedDown || (values && metric == TrackMetric.DOWN), up = speedUp || (values && metric == TrackMetric.UP),
         cells = values && metric == TrackMetric.CELL,
+        band = bandLabel,
     )
     LaunchedEffect(labelParts) { engine.setModemLabelParts(labelParts) }
     val labelled = labelParts.any
@@ -222,7 +224,7 @@ internal fun ModemMapPage(
     // Cell names per SIM, kept for the session so switching SIMs back doesn't unpack the log again.
     val namings = remember(session) { HashMap<Int, CellNaming>() }
     LaunchedEffect(engine, live) { engine.setModemLabelFade(!live) }
-    LaunchedEffect(session, slot, slot2, metric, legends, legends2, nsaLeg, noData, live, labelled, valued, labelDown, labelUp) {
+    LaunchedEffect(session, slot, slot2, metric, legends, legends2, nsaLeg, noData, live, labelled, valued, labelDown, labelUp, bandLabel) {
         val shown = session
         if (shown == null) {
             track = ModemTrackView.NONE
@@ -248,7 +250,7 @@ internal fun ModemMapPage(
                     legends.of(key).color(value, betterUp = !key.level.worseUp).toArgb()
                 }, noData, nsaLeg)
                 val number: ((com.efira.app.modem.Sample) -> Double?)? = if (valued) { sample -> ModemTrack.valueOf(sample, metric, nsaLeg)?.first } else null
-                Triple(built, samples, if (labelled) com.efira.app.map.TrackLabels.geoJson(places, samples, number, labelDown, labelUp) else MapEngine.EMPTY)
+                Triple(built, samples, if (labelled) com.efira.app.map.TrackLabels.geoJson(places, samples, number, labelDown, labelUp, bandLabel, nsaLeg) else MapEngine.EMPTY)
             }
             // Two SIMs in Car mode: offset each track to its side of the road, enough to part the dots at this zoom.
             val zoom = engine.zoom
@@ -988,7 +990,7 @@ internal fun ModemMapPage(
                         MenuToggle(stringResource(R.string.modem_map_handover_marks), handovers) { settings.modemMapHandovers.set(!handovers) }
                         MenuToggle(stringResource(R.string.modem_map_motion), motionShown) { settings.modemMapMotion.set(!motionShown) }
                         MenuToggle(stringResource(R.string.modem_map_nsa_leg), nsaLeg) { settings.modemMapNsaLeg.set(!nsaLeg) }
-                        LabelsRow(values, speedDown, speedUp, settings)
+                        LabelsRow(values, speedDown, speedUp, bandLabel, settings)
                         MenuSeparator()
                         FilesMenuSection(cellFiles, fileActions)
                     }
@@ -1404,10 +1406,11 @@ private fun MenuToggle(title: String, checked: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LabelsRow(values: Boolean, down: Boolean, up: Boolean, settings: com.efira.app.core.Settings) {
+private fun LabelsRow(values: Boolean, down: Boolean, up: Boolean, band: Boolean, settings: com.efira.app.core.Settings) {
     Column(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 10.dp, bottom = 6.dp)) {
         Text(stringResource(R.string.modem_map_labels), style = AppType.sm, color = appColors.foreground, maxLines = 1, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LabelTick(band, stringResource(R.string.modem_map_label_band)) { settings.modemMapBand.set(!band) }
             LabelTick(values, stringResource(R.string.modem_map_label_values)) { settings.modemMapValues.set(!values) }
             LabelTick(down, stringResource(R.string.modem_map_label_down)) { settings.modemMapSpeedDown.set(!down) }
             LabelTick(up, stringResource(R.string.modem_map_label_up)) { settings.modemMapSpeedUp.set(!up) }

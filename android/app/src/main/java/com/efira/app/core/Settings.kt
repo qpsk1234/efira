@@ -223,6 +223,8 @@ class Settings(private val context: Context) {
     val modemMapSpeedUp: Stored<Boolean> = boolValue("modemMapSpeedUp", false)
     /** The track's colouring value (or cell name) beside it. Default off. */
     val modemMapValues: Stored<Boolean> = boolValue("modemMapValues", false)
+    /** Band (B3, n78) in the modem map track labels. */
+    val modemMapBand: Stored<Boolean> = boolValue("modemMapBand", true)
     /** The phone's speed on the modem map. Default on. */
     val modemMapMotion: Stored<Boolean> = boolValue("modemMapMotion", true)
     /** In NSA, colour the track by the NR leg, not the LTE anchor. Default on. */

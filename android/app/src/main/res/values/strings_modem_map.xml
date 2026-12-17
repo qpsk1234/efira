@@ -36,4 +36,5 @@
     <string name="gps_guard">Spoofing detection</string>
     <string name="gps_spoofed">GPS spoofed · network</string>
     <string name="gps_spoofed_no_place">GPS spoofed · no location</string>
+    <string name="modem_map_label_band">Band</string>
 </resources>
