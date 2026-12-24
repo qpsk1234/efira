@@ -71,12 +71,13 @@ class ModemProcessor(
     private val gsm = GsmBroadcastTracker()
     private val umts = UmtsCellTracker(::decodeOnce)
     /**
-     * Site-carrier messages whose log doesn't name their cell (Shannon). They wait for the SIM's next reading and take
+     * Broadcast and site-carrier messages whose log doesn't name their cell (Shannon). They wait for the SIM's next reading and take
      * its serving LTE cell: the reading after them, not before, since a cell's broadcast is read right after the phone
-     * moves to it. [namedLater]: one of them added something.
+     * moves to it. [namedLater], [toldLater]: one of them added something to [siteCarriers] or [broadcast].
      */
     private val waiting = ArrayList<L3Message>()
     private var namedLater = false
+    private var toldLater = false
     /** A reading dropped the released connection's ports ([CsiPortsTracker.serving]); the next batch reports them. */
     private var portsMoved = false
     /** Detection filters (DetectFilter.kt): flagged carriers become "Detect" events, live and on replay alike. */
@@ -84,11 +85,20 @@ class ModemProcessor(
     /** Live detections, for the notification and the journal line; null on replay. */
     var onDetection: ((Detection) -> Unit)? = null
     private val accesses = RachTracker()
-    private val sessions = SessionTracker()
+    private val sessions = SessionTracker(::decodeOnce)
     private val calls = VolteTracker(::decodeOnce)
     private val before = HashMap<Int, SimRadio>()
     private val shell = HashMap<Int, ShellStats>()
     private val androidSides = HashMap<Int, AndroidSide>()
+
+    /** The SIM's random accesses, those whose record names their cell with the settings that cell's signalling gave. */
+    private fun accessesOf(slot: Int): List<RachAccess> = accesses.of(slot).map { access ->
+        val cell = access.attempts.lastOrNull { it.earfcn != null && it.pci != null } ?: return@map access
+        broadcast.accessSettings(slot, cell.earfcn!!, cell.pci!!)?.let(access::on) ?: access
+    }
+
+    /** The SIM's bearers and sessions as they stand; slot from 0. */
+    fun sessionsOf(slot: Int): SimSessions? = sessions.of(slot)
 
     @Synchronized
     fun onLogs(fresh: List<ModemLog>): Changes = try {
@@ -99,7 +109,7 @@ class ModemProcessor(
 
     private fun logs(fresh: List<ModemLog>): Changes {
         val signalled = fresh.filterIsInstance<L3Message>()
-        // Sessions: from NAS messages (root), or from Android's data connections (Shizuku).
+        // Sessions: from NAS and RRC messages (root), or from Android's data connections.
         val linked = fresh.count { it is com.efira.app.modem.qc.ShellLinks && sessions.on(it) }
         val agreed = if (signalled.count { sessions.on(it) } + linked > 0) (0..1).mapNotNull { slot -> sessions.of(slot)?.let { slot to it } }.toMap() else null
         val called = if (signalled.count { calls.on(it) } > 0) (0..1).mapNotNull { slot -> calls.of(slot)?.let { slot to it } }.toMap() else null
@@ -109,8 +119,7 @@ class ModemProcessor(
             if (log is RachLog) accesses.on(log).also { accessed = true }
             else if (log is L3Message && accesses.onMessage(log)) accessed = true
         }
-        val rach = if (accessed) (0..1).associateWith(accesses::of).filterValues { it.isNotEmpty() } else null
-        var told = false
+        var told = toldLater.also { toldLater = false }
         var named = false
         var configured = portsMoved.also { portsMoved = false }
         var heard = false
@@ -118,6 +127,7 @@ class ModemProcessor(
         var asked = false
         var made = false
         var framed = false
+        turns.ahead(fresh)
         val detected = ArrayList<ModemEvent>()
         if (DetectFilters.rules.any { it.enabled }) for (log in fresh) {
             if (log !is L3Message) continue
@@ -158,6 +168,7 @@ class ModemProcessor(
             }
         }
         val marked = detected + fresh.flatMap { log ->
+
             if (log is L3Message && broadcast.on(log)) told = true
             if (log is L3Message && gsm.on(log)) heard = true
             if (log is L3Message && umts.on(log)) umtsTold = true
@@ -166,7 +177,7 @@ class ModemProcessor(
             if (log is L3Message && vendors.on(log)) made = true
             if (log is L3Message && frames.on(log)) framed = true
             if (gnbLengths != null && log is L3Message && log.layer == L3Layer.NR_RRC && log.name == "SIB1") decodeOnce(log)?.let(gnbLengths::onSib1)
-            if (log is L3Message && (log.arfcn == null || log.pci == null) && MessageCarriers.isCandidate(log)) {
+            if (log is L3Message && (log.arfcn == null || log.pci == null) && (MessageCarriers.isCandidate(log) || broadcast.isCandidate(log))) {
                 if (waiting.size >= MAX_WAITING) waiting.removeAt(0)
                 waiting += log
             } else if (log is L3Message && siteCarriers.on(log)) {
@@ -175,11 +186,14 @@ class ModemProcessor(
             turns.on(log)
         }
         if (namedLater) named = true.also { namedLater = false }
+        val rach = if (accessed || told) (0..1).associateWith(::accessesOf).filterValues { it.isNotEmpty() } else null
         // Summaries and facts per message, after the trackers (they read the messages as originally named).
         val listed = signalled.map { message ->
             val summary = runCatching { com.efira.app.modem.asn1.MessageSummary.of(message, ::decodeOnce) }.getOrNull()
-            val found = runCatching { facts.of(message, ::decodeOnce) }.getOrDefault(emptyList())
             val joined = runCatching { joiner.on(message) }.getOrDefault(emptyList())
+            // A block that ends in this message says its facts here.
+            val whole = if (joined.isEmpty()) message else message.with(null, null, emptyList(), joined)
+            val found = runCatching { facts.of(whole, ::decodeOnce) }.getOrDefault(emptyList())
             if (summary == null && found.isEmpty() && joined.isEmpty()) message else message.with(summary?.inside, summary?.detail, found, joined)
         }
         val linkStats = fresh.filterIsInstance<com.efira.app.modem.qc.ShellStatsLog>()
@@ -206,6 +220,21 @@ class ModemProcessor(
         )
     }
 
+    /**
+     * What earlier logs told of cells (each under its own key) and of each SIM's bands, for a session starting on a
+     * processor already in use: the trackers report changes only, and a cell read again changes nothing. Connection
+     * state is left out: it may have ended while nothing was read. Unknown parts are null.
+     */
+    @Synchronized
+    fun known(): Changes {
+        fun <K, V> Map<K, V>.told(): Map<K, V>? = takeIf { it.isNotEmpty() }
+        return Changes(
+            emptyList(), emptyList(), rach = null, sessions = null, prefixes = broadcast.uplinkPrefixes().told(), carriers = siteCarriers.carriers().told(),
+            bands = capabilities.snapshot().told(), vendors = vendors.snapshot().told(),
+            frames = frames.snapshot().mapValues { (_, frame) -> frame.withoutDedicated().copy(upperLayer = null) }.told(),
+        )
+    }
+
     /** Events from changes since the previous reading, per SIM: cell, mode or technology. */
     @Synchronized
     fun onReading(snapshot: RadioSnapshot): List<ModemEvent> = try {
@@ -223,13 +252,23 @@ class ModemProcessor(
             val pcell = diag.nr.firstOrNull { it.pcell != false }
             if (csi.serving(sim.slot, sim.mode, pcell?.let { it.pci to it.arfcn })) portsMoved = true
         }
+        frames.serving(sim.slot, sim.primary?.takeIf { it.rat == Rat.NR && sim.mode != NetworkMode.NR_NSA })
         if (waiting.isNotEmpty()) {
             val serving = sim.primary?.takeIf { it.rat == Rat.LTE }?.let { cell -> cell.arfcn?.let { arfcn -> cell.pci?.let { arfcn to it } } }
-            waiting.removeAll { message -> (message.sim - 1 == sim.slot).also { mine -> if (mine && serving != null && siteCarriers.on(message, serving)) namedLater = true } }
+            waiting.removeAll { message ->
+                (message.sim - 1 == sim.slot).also { mine ->
+                    if (mine && serving != null) {
+                        if (siteCarriers.on(message, serving)) namedLater = true
+                        if (broadcast.on(message, serving)) toldLater = true
+                    }
+                }
+            }
         }
         // Only signalling tells idle from connected, and only root can read it.
         val connected = if (snapshot.source.rooted) turns.connected(sim.slot) else null
-        ModemEvents.between(before.put(sim.subscriptionId, sim), sim, snapshot.takenAt, connected, snapshot.source.rooted, turns.reported(sim.slot))
+        ModemEvents.between(before.put(sim.subscriptionId, sim), sim, snapshot.takenAt, connected, snapshot.source.rooted, turns.reported(sim.slot)) {
+            turns.named(sim.slot, it, snapshot.takenAt)
+        }
     }
 
     /** Feeds the SIM's NR cell NCIs; an NR leg without a PLMN uses the anchor's. */

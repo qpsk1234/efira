@@ -84,9 +84,9 @@ class QcDecodeTest {
         )
         val carrier = """{"cc":0,"pcell":true,"pci":522,"arfcn":647328,"dl_arfcn":650006,"band":77,"bw":100,"rsrp":-77.3}"""
         assertEquals(77, sim(unnamed(carrier), verizon).cells.single { it.role == CellRole.PRIMARY }.band)
-        // Without the modem's word, the most common band holding the channel; a band that doesn't hold it is ignored.
-        assertEquals(78, sim(null, verizon).cells.single { it.role == CellRole.PRIMARY }.band)
-        assertEquals(78, sim(unnamed(carrier.replace("\"band\":77", "\"band\":41")), verizon).cells.single { it.role == CellRole.PRIMARY }.band)
+        // Without the modem's word, none: the channel alone does not say; a band that doesn't hold it is ignored.
+        assertNull(sim(null, verizon).cells.single { it.role == CellRole.PRIMARY }.band)
+        assertNull(sim(unnamed(carrier.replace("\"band\":77", "\"band\":41")), verizon).cells.single { it.role == CellRole.PRIMARY }.band)
     }
 
     @Test
@@ -166,6 +166,13 @@ class QcDecodeTest {
         lteAlone(sim(round(rrc = "IDLE"), lteOnly))
         lteAlone(sim(round(nr = """{"cc":0,"pcell":null,"pci":598,"arfcn":372750,"rsrp":-107.7}"""), lteOnly))
         lteAlone(sim(round(nr = ""), lteOnly))
+        // A 5G modem of its own beside the chip's (X50) serves on a cell only as a leg: in use, it needs no B825.
+        fun beside(more: String) = round(nr = """{"cc":0,"pcell":null,"pci":41,"arfcn":636000,"rsrp":-87.2$more}""").dropLast(1) +
+            ""","nr_modem":{"name":"SDX50M","sim":1,"md":"on: processor 1 over /dev/diag","dci":false,"logs":[900,0,3],"shift":-831,"lost":0,"chip_nr":false}}"""
+        assertEquals(listOf(41), sim(beside(""","cqi":13,"ri":3"""), lteOnly).cells.filter { it.rat == Rat.NR }.map { it.pci })
+        assertEquals(NetworkMode.NR_NSA, sim(beside(""","cqi":13,"ri":3"""), lteOnly).mode)
+        lteAlone(sim(beside(""), lteOnly))
+        lteAlone(sim(beside(""","cqi":13,"ri":3"""), idle))
         // A leg gone with an LTE handover that B825 still names as CONNECTED (SM8550): first the helper's held levels
         // without a block or a channel report, then the configured cell alone. Neither stays among the diagnostics'
         // carriers, which the pages read NSA from. A channel report alone is a live leg.
@@ -270,7 +277,8 @@ class QcDecodeTest {
         assertEquals(listOf(Triple(469, 5, -98.25), Triple(212, 0, -101.0)), heard.map { Triple(it.pci, it.beam, it.rsrp) })
         assertEquals(listOf(636000, 636000), heard.map { it.arfcn })
         assertEquals(-14.75, heard[1].rsrq!!, 1e-9)
-        assertEquals("n78", heard[1].bandName)
+        // 636000 is n77 and n78, and nothing names the band: none.
+        assertNull(heard[1].bandName)
     }
 
     @Test

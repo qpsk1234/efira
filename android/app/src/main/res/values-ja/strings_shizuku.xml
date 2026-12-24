@@ -30,7 +30,6 @@
     <string name="shizuku_modem_only">これはモデム自身のコマンドでしかできず、この端末はrootなしではそれを通さない。</string>
     <string name="shizuku_restarted_unknown">設定後に端末が再起動しており、無線は何がまだ適用されているか示さない。</string>
     <string name="shizuku_mtk_main_only">rootなしでは、このMediaTekモデムはSIM %1$d (メイン) でのみロックできる。</string>
-    <string name="shizuku_mtk_sim_other">SIM %1$dはShizuku経由で読み取る。</string>
     <string name="shizuku_mtk_no_request">テレフォニーにMediaTek OEMリクエストがないため、rootなしのロックは利用できない。</string>
 
     <!-- %1$s: result of a change through Android telephony. -->
@@ -122,4 +121,44 @@
     <string name="shizuku_unisoc_unreadable">モデムは%1$sにバンドを報告しなかった。応答: %2$s</string>
     <string name="shizuku_unisoc_unsettable">このモデムのバンドロックは%1$sを保持できない。</string>
     <string name="shizuku_unisoc_kept">モデムは新しいバンドを受け付けたが、無線再起動後も旧バンドを使用する。</string>
+    <string name="shizuku_older_ignored">この端末の無線部は、rootなしでは %1$s ロックを保持しません。</string>
+    <string name="shizuku_samsung_sm_title">Samsung ServiceMode</string>
+    <string name="shizuku_samsung_sm_hint">rootなし: *#0011# からCAマトリクス、ランク、変調、速度を取得</string>
+    <string name="shizuku_samsung_sm_subtitle">Shizuku経由で、隠しウィンドウの *#0011#</string>
+    <string name="shizuku_samsung_sm_about">Efiraは *#0011# を開いて隠し、他のアプリを使っている間も動作させ続けます。端末がロックされている間は一時停止します。端末を再起動した後は、もう一度開くよう求められる場合があります。</string>
+    <string name="shizuku_samsung_sm_sim">読み取るSIM</string>
+    <string name="shizuku_samsung_sm_sim_hint">*#0011# は一度に1つのSIMしか報告しません。自動ではモデムページのSIMに追従します。</string>
+    <string name="shizuku_samsung_sm_sim_auto">自動</string>
+    <string name="shizuku_samsung_sm_sim_n">SIM %1$d</string>
+    <string name="shizuku_samsung_sm_turn_on">オンにする</string>
+    <string name="shizuku_samsung_sm_turn_off">オフにする</string>
+    <string name="shizuku_samsung_sm_open">*#0011# を開く</string>
+    <string name="shizuku_samsung_sm_again">もう一度試す</string>
+    <string name="shizuku_samsung_sm_starting">開始中…</string>
+    <string name="shizuku_samsung_sm_opening">バックグラウンドで *#0011# を開いています…</string>
+    <string name="shizuku_samsung_sm_waiting_data">*#0011# からの数値を待っています…</string>
+    <string name="shizuku_samsung_sm_waiting_shizuku">Shizukuが動作し、Efiraを許可すると自動で開始します。</string>
+    <string name="shizuku_samsung_sm_locked">端末がロックされている間は一時停止中。</string>
+    <string name="shizuku_samsung_sm_dialing">ダイヤラーで # を押して *#0011# を完了してください。そこから先はEfiraがメニューを引き継ぎます。</string>
+    <string name="shizuku_samsung_sm_press"># を押してサービスメニューを開く</string>
+    <string name="shizuku_samsung_sm_offer">rootなしのCAマトリクス</string>
+    <string name="shizuku_samsung_sm_offer_text">Efiraはこの端末の *#0011# メニューをバックグラウンドで読み取れます: すべてのキャリアとそのレベルに加え、メニューにある場合はランク、変調、速度も取得します。</string>
+    <string name="shizuku_samsung_sm_off">オフ</string>
+    <string name="shizuku_samsung_sm_paused">一時停止中</string>
+    <string name="shizuku_samsung_sm_reading">読み取り中</string>
+    <string name="shizuku_samsung_sm_active">読み取り中 · SIM %1$d</string>
+    <string name="shizuku_samsung_sm_no_readings">読み取り値なし</string>
+    <string name="shizuku_samsung_sm_waiting">ロック中</string>
+    <string name="shizuku_samsung_sm_setup">セットアップ</string>
+    <string name="shizuku_samsung_sm_error">エラー</string>
+    <string name="shizuku_samsung_sm_why_silent">*#0011# は開いていますが何も送信していません。</string>
+    <string name="shizuku_samsung_sm_why_menu">*#0011# がメニューを表示しています: EfiraはSIM %1$d を選べませんでした。</string>
+    <string name="shizuku_samsung_sm_why_no_row">SIM %1$d は *#0011# メニューにありません。</string>
+    <string name="shizuku_samsung_sm_why_dump">Efiraは *#0011# メニューを読めませんでした。</string>
+    <string name="shizuku_samsung_sm_why_unread">この *#0011# 画面はまだ読み取られていません。</string>
+    <string name="shizuku_samsung_sm_why_other_sim">*#0011# がもう一方のSIMを表示しています。</string>
+    <string name="shizuku_samsung_sm_why_no_match">*#0011# が、SIM %1$d が接続していないセルを表示しています。</string>
+    <string name="shizuku_samsung_sm_why_closed">*#0011# が閉じられ続けています。Efiraは1分後に再試行します。</string>
+    <string name="shizuku_samsung_sm_why_shizuku">Shizukuが動作していないか、Efiraを許可していません。</string>
+    <string name="shizuku_samsung_sm_why_recents">*#0011# が開いていません。端末の再起動後、または最近のアプリで閉じられた後は、一度開く必要があります。</string>
 </resources>

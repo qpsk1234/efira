@@ -229,6 +229,8 @@ class Settings(private val context: Context) {
     val modemMapMotion: Stored<Boolean> = boolValue("modemMapMotion", true)
     /** In NSA, colour the track by the NR leg, not the LTE anchor. Default on. */
     val modemMapNsaLeg: Stored<Boolean> = boolValue("modemMapNsaLeg", true)
+    /** Only readings with NR on the modem map's track (ModemTrack.hasNr), NSA coloured by the leg. Default off. */
+    val modemMapNrOnly: Stored<Boolean> = boolValue("modemMapNrOnly", false)
     /** What colours the modem map's track. */
     val modemMapMetric: Stored<TrackMetric> = enumValue("modemMapMetric", TrackMetric.RSRP, TrackMetric.entries) { it.key }
     /** Numbered pins on the indoor floor plan. Default on. */
@@ -269,6 +271,13 @@ class Settings(private val context: Context) {
      * that HAL is missing, and on a Pixel in debug builds (ShannonForcing.portOffered).
      */
     val shannonMenuOverPort: Stored<Boolean> = boolValue("shannonMenuOverPort", false)
+    /** Samsung without root: the `*#0011#` service mode is read in a background window (ServiceModeWindow). Default off. */
+    val samsungServiceMode: Stored<Boolean> = boolValue("samsungServiceMode", false)
+    /**
+     * The SIM it reads: 1, 2, or 0 for the one on the pages (ServiceModeWindow.AUTO). Under a new key: the old one,
+     * samsungServiceModeSim, holds a SIM picked when there was no Auto.
+     */
+    val samsungServiceModeSim: Stored<Int> = intValue("samsungServiceModeReads", 0)
     /** Location source ([GpsSource]). */
     val modemGps: Stored<GpsSource> = enumValue("modemGps", GpsSource.ALL, GpsSource.entries) { it.key }
     /** Checks GPS fixes for spoofing and uses network location while they are spoofed (PhonePlace). Default on. */
@@ -298,6 +307,8 @@ class Settings(private val context: Context) {
     val carSummary: Stored<Boolean> = boolValue("carSummary", true)
     /** Signalling message text zoom; 1 = 12 sp. */
     val modemMessageZoom: Stored<Float> = floatValue("modemMessageZoom", 1f)
+    /** Shows the bytes under a signalling message's fields; folded by default. */
+    val modemMessageBytes: Stored<Boolean> = boolValue("modemMessageBytes", false)
     /** Signalling kinds the filter hides (modem.qc.L3Filter ids); empty shows all. */
     val modemSignallingHidden: Stored<Set<String>> = run {
         Stored(prefs.getStringSet("modemSignallingHidden", null)?.toSet().orEmpty()) { prefs.edit().putStringSet("modemSignallingHidden", it).apply() }

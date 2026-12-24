@@ -12,6 +12,7 @@ import com.efira.app.modem.qc.NrRachTry
 import com.efira.app.modem.qc.QcLogRaw
 import com.efira.app.modem.qc.RachAttemptEnd
 import com.efira.app.modem.qc.RachConfig
+import com.efira.app.modem.qc.RachDelay
 import com.efira.app.modem.qc.RachGrant
 import com.efira.app.modem.qc.RachLog
 import com.efira.app.modem.qc.RachMsg1
@@ -37,6 +38,7 @@ internal object AccessMask {
                 set("contention", log.contention?.let { if (it) 1 else 0 })
                 set("path_loss", log.pathLoss)
                 set("config", log.config?.let(::config))
+                if (log.retry) put("retry", true)
             }
             is RachMsg1 -> json(MtkRach.CODE_MSG1) {
                 set("preamble", log.preamble)
@@ -83,6 +85,9 @@ internal object AccessMask {
                 set("path_loss", log.pathLoss)
                 set("earfcn", log.earfcn)
                 set("pci", log.pci?.let { mask.code(Rat.LTE, it) })
+                set("rb", log.rbStart)
+                set("rbs", log.rbCount)
+                if (log.early) put("early", true)
             }
             is NrRachTrigger -> json(MtkRach.CODE_NR_TRIGGER) {
                 set("reason", log.reason)
@@ -103,6 +108,10 @@ internal object AccessMask {
                 tick("rar_", log.answeredAt)
                 set("rnti", log.temporaryRnti)
                 set("ta", log.timingAdvance)
+            }
+            is RachDelay -> json(MtkRach.CODE_DELAY) {
+                put("ms", log.ms)
+                if (log.nr) put("nr", true)
             }
             // Shannon NR records have no such code: kept under their own, limited to the bytes that are decoded.
             is NrRachRecord -> kept(raw, 0..3, 8..23, 28..36)

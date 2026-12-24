@@ -1,6 +1,8 @@
 package com.efira.app.ui.settings
 
 import android.view.View
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalTextStyle
@@ -20,9 +22,12 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalScrollCaptureInProgress
 import androidx.compose.ui.platform.LocalView
@@ -186,7 +191,7 @@ fun Text(
         shown = if (dashes) remember(marked) { marked.dashed() } else marked.text
         if (!dashes) {
             val place = remember { TextPlace() }
-            over = modifier then IdSpotsElement(place, marked, coverColor())
+            over = modifier then IdSpotsElement(place, marked, coverColor(), appColors.background)
             laidOut = { layout ->
                 place.layout = layout
                 onTextLayout(layout)
@@ -211,13 +216,91 @@ internal class TextPlace {
     var layout: TextLayoutResult? = null
 }
 
-private data class IdSpotsElement(val place: TextPlace, val marked: MarkedText, val color: Color) : ModifierNodeElement<IdSpotsNode>() {
-    override fun create() = IdSpotsNode(place, marked, color)
+/**
+ * Says that the content fades with [opacity], so the bars over its identities fade too. Goes with the graphicsLayer that
+ * does the fading.
+ */
+internal fun Modifier.coversFade(opacity: () -> Float): Modifier = this then CoversNoteElement(CoversNote.FADE, opacity)
+
+/** Says that the content is blurred with [radius] (px), so the bars over its identities are too. */
+internal fun Modifier.coversBlur(radius: () -> Float): Modifier = this then CoversNoteElement(CoversNote.BLUR, radius)
+
+/** Says that black of this [opacity] lies over the content, so the bars over its identities darken too. */
+internal fun Modifier.coversShade(opacity: () -> Float): Modifier = this then CoversNoteElement(CoversNote.SHADE, opacity)
+
+/**
+ * Says when the glass panel inside is opaque: identities under it then need no bars. Without it that is only assumed
+ * once the window has been still for a while ([ScreenshotCover]), which live pages may never be.
+ */
+internal fun Modifier.coversWhole(whole: () -> Boolean): Modifier = this then CoversNoteElement(CoversNote.WHOLE) { if (whole()) 1f else 0f }
+
+/** [coversWhole] for a panel that comes and goes with this AnimatedVisibility: opaque between its entrance and exit. */
+internal fun AnimatedVisibilityScope.coversWhole(): Modifier =
+    Modifier.coversWhole { transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible }
+
+private enum class CoversNote { FADE, BLUR, SHADE, WHOLE }
+
+private data class CoversNoteElement(val note: CoversNote, val value: () -> Float) : ModifierNodeElement<CoversNoteNode>() {
+    override fun create() = CoversNoteNode(note, value)
+
+    override fun update(node: CoversNoteNode) {
+        node.note = note
+        node.value = value
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "covers"
+        properties["note"] = note
+    }
+}
+
+private class CoversNoteNode(var note: CoversNote, var value: () -> Float) : Modifier.Node(), TraversableNode {
+    override val traverseKey: Any get() = CoversNoteKey
+}
+
+private object CoversNoteKey
+
+/**
+ * What the ancestors say of an identity or a panel: its [opacity], whether it is in content that blurs ([blurs]) and by
+ * how much now ([blur], px), the black over it ([shade]), and whether a panel is surely opaque ([whole]).
+ */
+internal class Standing(val opacity: Float, val blurs: Boolean, val blur: Float, val shade: Float, val whole: Boolean)
+
+internal fun DelegatableNode.standing(): Standing {
+    var opacity = 1f
+    var blurs = false
+    var blur = 0f
+    var shade = 0f
+    var told = false
+    var whole = true
+    traverseAncestors(CoversNoteKey) {
+        it as CoversNoteNode
+        val value = it.value()
+        when (it.note) {
+            CoversNote.FADE -> opacity *= value
+            CoversNote.BLUR -> {
+                blurs = true
+                blur = max(blur, value)
+            }
+            CoversNote.SHADE -> shade = max(shade, value)
+            CoversNote.WHOLE -> {
+                told = true
+                if (value < 1f) whole = false
+            }
+        }
+        true
+    }
+    return Standing(opacity.coerceIn(0f, 1f), blurs, blur, shade.coerceIn(0f, 1f), told && whole && opacity >= 1f)
+}
+
+private data class IdSpotsElement(val place: TextPlace, val marked: MarkedText, val color: Color, val background: Color) : ModifierNodeElement<IdSpotsNode>() {
+    override fun create() = IdSpotsNode(place, marked, color, background)
 
     override fun update(node: IdSpotsNode) {
         node.place = place
         node.marked = marked
         node.color = color
+        node.background = background
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -226,7 +309,7 @@ private data class IdSpotsElement(val place: TextPlace, val marked: MarkedText, 
 }
 
 /** Tracks where a text's identities are on screen; they are drawn only once [CoveredIds.covered]. */
-internal class IdSpotsNode(var place: TextPlace, var marked: MarkedText, var color: Color) :
+internal class IdSpotsNode(var place: TextPlace, var marked: MarkedText, var color: Color, var background: Color) :
     Modifier.Node(), GlobalPositionAwareModifierNode, DrawModifierNode {
     var coordinates: LayoutCoordinates? = null
         private set

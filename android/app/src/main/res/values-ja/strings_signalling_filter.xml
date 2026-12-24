@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modem_filter_clear_all">すべてクリア</string>
+    <string name="modem_filter_find">メッセージ種別を検索</string>
+    <string name="modem_filter_found_all">見つかったものすべて</string>
+    <string name="modem_filter_only">これだけ</string>
+    <string name="modem_filter_no_match">一致するメッセージ種別がありません。</string>
+</resources>

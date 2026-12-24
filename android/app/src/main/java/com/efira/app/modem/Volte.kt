@@ -7,7 +7,8 @@ import com.efira.app.modem.qc.L3Message
 /**
  * One direction of a call's RTP over about a second, summed by the Shannon helper from the modem's packet items
  * (efira-sdmd, group 0x83: 3 received, 4 sent) and by the Qualcomm helper from 0x1568 logs (efira-diagd,
- * modemd/diag_ims.h). [jitterMs] is RFC 3550 interarrival jitter over the whole stream; [total] and [totalLost] count
+ * modemd/diag_ims.h); where the modem writes none (the IMS stack of Samsung phones runs outside it), from its RoHC logs
+ * and vocoder frames (helper efira-128+): no SSRC then, and [bytes] are the speech frames'. [jitterMs] is RFC 3550 interarrival jitter over the whole stream; [total] and [totalLost] count
  * since the stream (SSRC) began. MediaTek counts the stream itself ([com.efira.app.modem.mtk.MtkCall]); its bytes are
  * known only for the whole call, once it is over.
  */
@@ -42,6 +43,8 @@ data class RtpStream(
      * UDP and RTP headers as compressed (Shannon, helper v41; held through silence). Null elsewhere. For [rohcRate].
      */
     val headerBytes: Double? = null,
+    /** The codec's audio bandwidth as its sampling rate, Hz (Shannon on a Pixel); null elsewhere. For [withEvsBand]. */
+    val bandwidthHz: Int? = null,
 ) {
     /** Payload bit rate over the window, kbit/s (speech only, without headers). */
     val kbps: Double? get() = bytes?.let { if (spanMs > 0) it * 8.0 / spanMs else 0.0 }
@@ -60,13 +63,14 @@ data class RtpStream(
 data class SpeechCodecs(val down: String?, val up: String?)
 
 /**
- * RTCP and header compression stats beside RTP (Qualcomm, helper efira-71+: 0x156A, 0x1361, 0x1362). [roundTripMs] is
- * the last round trip the modem computed from an RTCP report block during the call. [rohcDown] and [rohcUp] are
+ * RTCP and header compression stats beside RTP (Qualcomm, helper efira-71+: 0x156A, 0x1361, 0x1362; Shannon on a Pixel:
+ * the round trip alone, averaged by the modem). [roundTripMs] is the last round trip the modem computed from an RTCP
+ * report block during the call. [rohcDown] and [rohcUp] are
  * compressed header bytes as a share of the original over the last second, % (smaller means better compression).
  * [access] is what the modem tagged the last speech packet with (0x1568 RAT, helper efira-81+): LTE, WLAN or NR5G.
- * Null where the modem reported none.
+ * [outgoing]: the phone made the call, where a source without its SIP says so. Null where the modem reported none.
  */
-data class CallLink(val roundTripMs: Int?, val rohcDown: Double?, val rohcUp: Double?, val access: ImsVoice? = null) {
+data class CallLink(val roundTripMs: Int?, val rohcDown: Double?, val rohcUp: Double?, val access: ImsVoice? = null, val outgoing: Boolean? = null) {
     /** Half the round trip, whole ms. */
     val latencyMs: Int? get() = roundTripMs?.let { it / 2 }
 
@@ -86,6 +90,15 @@ data class CallLink(val roundTripMs: Int?, val rohcDown: Double?, val rohcUp: Do
             else -> null
         }
     }
+}
+
+/**
+ * The payload size of [stream]'s last packet, bytes; null if unknown. A Qualcomm stream counted without 0x1568 (no SSRC)
+ * has the speech frame's own size there: the whole payload in EVS's compact format, but not under hf-only=1, where each
+ * payload starts with a table of contents. Shannon's own statistics have no SSRC either, but count whole payloads.
+ */
+fun payloadSize(stream: RtpStream?, call: VolteCall?): Int? = stream?.payloadBytes?.takeIf {
+    it > 0 && (stream.ssrc != 0L || stream.modemDropped != null || call?.headerFull.isNullOrEmpty())
 }
 
 enum class CallState(val label: String) { CALLING("Calling"), RINGING("Ringing"), CONNECTED("Connected"), ENDED("Ended"), FAILED("Failed") }
@@ -150,6 +163,18 @@ fun speechBySize(encoding: String, bytes: Int, headerFull: Boolean = false): Str
         "EVS" -> if (headerFull) null else EVS_PRIMARY_BYTES[bytes]?.let { "EVS $it" } ?: EVS_IO_BYTES[bytes]?.let { "EVS IO $it" }
         else -> null
     }
+}
+
+/** [codec] ("EVS 24.4", "EVS") with its bandwidth, as Qualcomm names it ("EVS-SWB 24.4"); another codec, or EVS IO, as is. */
+fun withEvsBand(codec: String, bandwidthHz: Int?): String {
+    val band = when (bandwidthHz) {
+        8_000 -> "NB"
+        16_000 -> "WB"
+        32_000 -> "SWB"
+        48_000 -> "FB"
+        else -> return codec
+    }
+    return if (codec == "EVS" || codec.startsWith("EVS ") && !codec.startsWith("EVS IO")) "EVS-$band" + codec.removePrefix("EVS") else codec
 }
 
 /**

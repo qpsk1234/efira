@@ -1,11 +1,16 @@
 package com.efira.app.ui.modem
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,7 +19,6 @@ import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,8 +80,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** The page set on screen, plus the source and L1 flag that decide which pages a set has. */
-internal data class PageOrderShown(val set: PageSet, val source: SourceKind?, val l1: Boolean)
+/** The page set on screen, plus the source, L1 flag and pages left out that decide which pages a set has. */
+internal data class PageOrderShown(val set: PageSet, val source: SourceKind?, val l1: Boolean, val without: Set<ModemPage> = emptySet())
 
 private val ROW = 44.dp
 
@@ -109,7 +113,7 @@ internal fun PageOrderSheet(visible: Boolean, onDismiss: () -> Unit, services: E
         }
     }
     val set = picked ?: at.set
-    val default = remember(at.source, at.l1, set) { defaultPages(at.source, set, at.l1) }
+    val default = remember(at.source, at.l1, at.without, set) { defaultPages(at.source, set, at.l1) - at.without }
     val saved = ordered(default, orders.of(set))
     fun save(order: List<ModemPage>?) = services.settings.modemPageOrder.set(orders.with(set, order, default).encode())
 
@@ -119,11 +123,17 @@ internal fun PageOrderSheet(visible: Boolean, onDismiss: () -> Unit, services: E
             if (saved != default) SheetIcon(R.drawable.ic_undo, stringResource(R.string.customize_reset)) { save(null) }
         }
         if (at.set != PageSet.PLAIN) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (mode in PageSet.MODES) ChoicePill(mode == set, mode.label, { picked = mode })
+            // The gap after each pill folds with it, so a pill leaving slides the rest over without a jump.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 10.dp, bottom = 12.dp)) {
+                for (mode in PageSet.MODES) {
+                    AnimatedVisibility(
+                        pillShown(mode, at.set, picked, orders),
+                        enter = fadeIn(tween(200)) + expandHorizontally(tween(220)),
+                        exit = fadeOut(tween(150)) + shrinkHorizontally(tween(180)),
+                    ) {
+                        Box(Modifier.padding(end = 6.dp)) { ChoicePill(mode == set, mode.label, { picked = mode }) }
+                    }
+                }
             }
         }
         Hairline(colors.border)

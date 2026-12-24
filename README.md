@@ -4,7 +4,7 @@
 
 A mobile network monitor for Android that reads straight from the modem.
 
-[efira.app](https://efira.app) &nbsp;·&nbsp; [Download](https://github.com/reyzzxx/efira/releases/latest) &nbsp;·&nbsp; [Log viewer](viewer) &nbsp;·&nbsp; [What's new](CHANGELOG.md)
+[efira.app](https://efira.app) &nbsp;·&nbsp; [Download](https://github.com/reyzzxx/efira/releases/latest) &nbsp;·&nbsp; [Log viewer](viewer) &nbsp;·&nbsp; [What's new](CHANGELOG.md) &nbsp;·&nbsp; [Telegram](https://t.me/mtbtoolapp/2606)
 
 <br>
 
@@ -14,7 +14,7 @@ A mobile network monitor for Android that reads straight from the modem.
 
 > [!NOTE]
 > Efira is in beta: some parts are unfinished, and you may run into bugs. Reports are welcome in
-> [Issues](https://github.com/reyzzxx/efira/issues).
+> [Issues](https://github.com/reyzzxx/efira/issues) or in the [Telegram discussion](https://t.me/mtbtoolapp/2606).
 
 ## This fork
 
@@ -64,8 +64,8 @@ Custom changes:
 own decoders.
 
 ```bash
-viewer/run.sh                            # JDK 21, Python 3, the Android SDK
-cd viewer && docker compose up --build   # or Docker
+docker run -p 127.0.0.1:8792:8792 ghcr.io/reyzzxx/efira-viewer
+viewer/run.sh      # or from source: JDK 21, Python 3, the Android SDK
 ```
 
 Then open http://127.0.0.1:8792/viewer. Details are in [`viewer/README.md`](viewer/README.md).

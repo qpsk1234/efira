@@ -136,4 +136,5 @@
     <string name="set_language_hint">アプリの言語。「システム」は端末の設定に従う（英語または日本語）。</string>
     <string name="set_language_system">システム</string>
 
+    <string name="set_raw_diag_hint_unisoc">rootありのUNISOC、未テスト。モデムのログストリームも、メーカー製ツール用の .smpraw として保存します。モデムのログ出力はこれがオンの間だけ有効化され、後で元に戻されます。</string>
 </resources>

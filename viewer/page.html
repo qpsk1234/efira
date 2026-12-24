@@ -323,7 +323,26 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 @media (prefers-reduced-motion: reduce) { .sigfilter { transition: none; } }
 .sf-hd { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); flex: none; }
 .sf-hd b { flex: 1; font-weight: 500; font-size: 15px; }
-.sf-list { overflow: auto; overscroll-behavior: contain; padding-bottom: 6px; }
+.sf-list { overflow: auto; overscroll-behavior: contain; padding-bottom: 6px; position: relative; }
+/* While searching the list is at least as tall as before it (--rest), so that the panel does not jump; it may still shrink. */
+.sf-list::before { content: ""; float: left; width: 0; height: var(--rest, 0); }
+/* The search of the kinds (the app's KindSearch): how many it finds, red at none; the found ones flat, their place under the name. */
+.sf-find { padding: 10px 12px; border-bottom: 1px solid var(--line); flex: none; }
+.sf-find .sf-field > svg { flex: none; width: 16px; height: 16px; margin-right: 8px; color: var(--muted); transition: color .15s; }
+.sf-find .sf-field:focus-within > svg { color: var(--accent); }
+.sf-n { max-width: 0; opacity: 0; overflow: hidden; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; transition: max-width .2s var(--ease), opacity .2s var(--ease), color .15s; }
+.sf-n.shown { max-width: 48px; opacity: 1; }
+.sf-n.none { color: var(--bad); }
+.sf-row.two { height: 50px; }
+.sf-row.two .nm { line-height: 1.3; }
+.sf-row.two .nm small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.sf-only { all: unset; cursor: pointer; padding: 5px 9px; border-radius: 8px; color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; transition: opacity .2s var(--ease), background .15s; }
+.sf-only:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sf-only:focus-visible { outline: 2px solid var(--accent); }
+.sf-only:disabled { opacity: .4; cursor: default; background: none; }
+.sf-none { padding: 16px; text-align: center; color: var(--muted); font-size: 13px; animation: sf-in .2s var(--ease); }
+.sf-list > .leaving { position: absolute; left: 0; right: 0; pointer-events: none; animation: sf-out .14s var(--ease) forwards; }
+@keyframes sf-out { to { opacity: 0; } }
 /* The filter's templates (the app's FilterTemplates): chips under the heading, the one on now washed with a pencil, «Save as
    template» while the filter is one no template holds, a name's panel under them. In and out 200 ms eased out, as the app. */
 .sf-tpl { display: grid; grid-template-rows: 0fr; flex: none; opacity: 0; transition: grid-template-rows .2s var(--ease), opacity .15s; }
@@ -367,7 +386,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .sf-go { all: unset; cursor: pointer; height: 30px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: var(--paper); font-size: 13px; font-weight: 600; transition: opacity .2s; }
 .sf-go:disabled { opacity: .4; cursor: default; }
 .sf-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .sf-tpl, .sf-name, .sf-chips .tpl, .sf-chips .tpl-save, .sf-chips .tpl .pen { transition: none; } .sf-chips .tpl.new, .sf-chips .tpl.gone { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sf-row.new, .sf-none { animation: none; } .sf-tpl, .sf-name, .sf-n, .sf-only, .sf-chips .tpl, .sf-chips .tpl-save, .sf-chips .tpl .pen { transition: none; } .sf-chips .tpl.new, .sf-chips .tpl.gone { animation: none; } }
 .sf-row { display: flex; align-items: center; height: 40px; padding-right: 2px; cursor: pointer; user-select: none; position: relative; }
 .sf-row::after { content: ""; position: absolute; left: var(--hair, 16px); right: 0; bottom: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
 .sf-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
@@ -380,7 +399,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .sf-row.l0 .nm { font-weight: 600; }
 .sf-row.opens.l1 .nm { font-weight: 500; }
 .sf-row.off .nm { color: var(--muted); }
-.sf-row .ct { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; padding-left: 8px; }
+.sf-c { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; padding-left: 8px; }
 .sf-row .tb { all: unset; cursor: pointer; width: 40px; height: 40px; display: grid; place-items: center; flex: none; border-radius: 999px; }
 .sf-row .tb:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 .tick { width: 14px; height: 14px; box-sizing: border-box; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); display: grid; place-items: center; color: var(--paper); transition: background .12s, border-color .12s; }
@@ -608,9 +627,11 @@ table.cells:has(tr.sv) :is(td, th):first-child { padding-left: 6px; }
 .mapstyles .variants button { flex: 1; text-align: center; }
 .mapstyles .toggle {
   all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; width: calc(100% - 8px);
-  margin: 6px 4px 0; padding: 7px 6px; border-radius: 9px; font-size: 13px; color: var(--ink);
+  margin: 6px 4px 0; padding: 7px 6px; border-radius: 9px; font-size: 13px; color: var(--ink); transition: opacity .15s var(--ease);
 }
 .mapstyles .toggle:hover { background: var(--well); }
+/* A switch another choice holds (the NR leg's with NR only): faded as a whole, as the app's menu row. */
+.mapstyles .toggle[aria-disabled="true"] { opacity: .4; cursor: default; background: none; }
 .mapstyles .toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The track's own under the base maps: a line, its switches, the labels' chips. */
 .mapstyles .ms-line { border: 0; border-top: 1px solid var(--line); margin: 8px 6px 2px; }
@@ -723,8 +744,9 @@ table.cells:has(tr.sv) :is(td, th):first-child { padding-left: 6px; }
 .pg-hint.bad { color: var(--bad); }
 .pc { border: 1px solid var(--line); border-radius: 14px; padding: 6px 0; min-width: 0; background: color-mix(in srgb, var(--paper-2) 45%, transparent); }
 .pc-t { display: flex; justify-content: center; padding: 6px 12px 2px; }
-/* Session cards and the hint of none (view.js sessionCards): spaced by their own margin, as the page's gap, so that one
-   coming or going takes its height and its space from or to nothing; a card's padding and rim go too, or 14 px stay. */
+/* Cards that come and go (view.js movingParts: sessions and the hint of none, Dedicated Mode's): spaced by their own
+   margin, as the page's gap, so that one coming or going takes its height and its space from or to nothing; a card's
+   padding and rim go too, or 14 px stay. */
 .pc-list { margin-top: -10px; }
 .pc-list > * { margin-top: 10px; }
 .pc-list .pg-hint { margin-top: 0; padding-top: 2px; }
@@ -745,6 +767,27 @@ table.cells:has(tr.sv) :is(td, th):first-child { padding-left: 6px; }
   color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .chip2.second { color: var(--second); background: color-mix(in srgb, var(--second) 14%, transparent); }
 .pc-s { margin: 8px 12px 2px; font-size: 11.5px; font-weight: 700; color: color-mix(in srgb, var(--ink) 70%, transparent); }
+/* Summary's statistics: a value a line, its name then Min … Max; in a narrow card the name goes over its figures. */
+.st-scope { display: flex; justify-content: center; padding: 6px 12px 0; }
+.seg.st-seg { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+.st-note { margin: 6px 12px 0; text-align: center; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.st { padding: 0 12px 4px; container: st / inline-size; }
+.st-h, .st-r { display: grid; grid-template-columns: minmax(112px, 1.4fr) repeat(6, minmax(0, 1fr)); gap: 4px; align-items: baseline; }
+.st-h { padding: 8px 0 0; }
+.st-h > span { text-align: center; font-size: 12px; font-weight: 500; color: var(--muted); }
+.st-r { padding: 3px 0; border-radius: 6px; }
+.st-r > b { text-align: center; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-n { text-align: right; padding-right: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.st-n i { font-style: normal; font-size: 11px; opacity: .8; }
+.st-s { margin: 10px 0 0; font-size: 11.5px; font-weight: 700; color: color-mix(in srgb, var(--ink) 70%, transparent); }
+@container st (max-width: 470px) {
+  .st-h, .st-r { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+  .st-h > span:first-child { display: none; }
+  .st-n { grid-column: 1 / -1; text-align: left; padding: 4px 0 0; }
+  .st-r > b { font-size: 13px; }
+}
+.sum-get { display: flex; justify-content: center; gap: 8px; padding: 4px 0 10px; }
+.sum-get .ext { margin-left: -3px; color: var(--muted); }
 .fr { display: flex; gap: 8px; padding: 5px 12px; }
 .fc { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
 .fc > span { max-width: 100%; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -811,7 +854,7 @@ table.cells:has(tr.sv) :is(td, th):first-child { padding-left: 6px; }
 .bars2 { display: flex; gap: 4px; width: 100%; max-width: 160px; margin: 0 auto; }
 .bars2 > * { flex: 1 1 0; min-width: 0; }
 .mx-c { min-width: 0; display: flex; justify-content: center; align-items: center; text-align: center; }
-/* Many NR carriers (four columns a line and more): the ARFCN over its PCI and beam. */
+/* Four carriers a line and more: the channel over its PCI (and beam). */
 .mx-two { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; gap: 1px; }
 .mx-s { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
 .mx-s > .bar, .mx-c > .bar { width: 100%; }
@@ -820,7 +863,21 @@ table.cells:has(tr.sv) :is(td, th):first-child { padding-left: 6px; }
 .mxw { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .mxw > span, .mxw > b { text-align: center; }
 .pc.cols-3 .mx b, .pc.cols-3 .bar { font-size: 13.5px; }
-.pc.cols-4 .mx b, .pc.cols-4 .bar { font-size: 12.5px; }
+.pc:is(.cols-4, .cols-5) :is(.mx b, .bar) { font-size: 12.5px; }
+/* Where three to five columns are too narrow for «1016.10 Mbps» and «−103.4 dBm», the units go into the lines' names. */
+.mx-t { display: none; }
+.pc.cols-3 { container: ca3 / inline-size; }
+.pc.cols-4 { container: ca4 / inline-size; }
+.pc.cols-5 { container: ca5 / inline-size; }
+@container ca3 (max-width: 390px) { .mx .u, .mx-w { display: none; } .mx-t { display: inline; } }
+@container ca4 (max-width: 430px) { .mx .u, .mx-w { display: none; } .mx-t { display: inline; } }
+@container ca5 (max-width: 520px) { .mx .u, .mx-w { display: none; } .mx-t { display: inline; } }
+@container ca5 (max-width: 430px) {
+  .mx { grid-template-columns: 76px repeat(var(--n), minmax(0, 1fr)); gap: 3px; padding: 4px 6px; }
+  .mx-h > span { font-size: 11.5px; white-space: nowrap; }
+  .mx b, .mx .bar { font-size: 11.5px; }
+  .mx .rl > i { padding: 0 4px; }
+}
 .pc.small .mx b { font-size: 13px; }
 .rl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .rl > b { font-weight: 600; font-size: 14.5px; font-variant-numeric: tabular-nums; }
@@ -863,7 +920,7 @@ table.cells:has(tr.sv) :is(td, th):first-child { padding-left: 6px; }
 .steps-l b { color: var(--ink); font-weight: 600; }
 /* «Download .mlog» and, beside it, the track's files: one pill in two. */
 .getpair { display: inline-flex; }
-.getpair .ghost .ext { font-family: var(--mono); font-weight: 500; font-size: 12.5px; }
+/* The extension in the button's own font: a system monospace one sits off the line of the word beside it. */
 .getpair .ghost .w + .ext { margin-left: -3px; }
 .getpair #get:not(:only-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 11px; }
 .getpair .more { padding: 0 8px; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
@@ -874,6 +931,24 @@ table.cells:has(tr.sv) :is(td, th):first-child { padding-left: 6px; }
 .getmenu small { color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
 .pb.link svg { width: 17px; height: 17px; }
 .p-copied { flex: none; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--good); }
+
+/* ---------- A log left alone: the count to its close, then that it is closed ---------- */
+.idle {
+  position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); z-index: 45; box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); overflow: hidden;
+  padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--paper); font-size: 14px; box-shadow: var(--shadow);
+  opacity: 0; transform: translate(-50%, -10px); transition: opacity .2s var(--ease), transform .2s var(--ease);
+}
+.idle.open { opacity: 1; transform: translate(-50%, 0); }
+.idle-in { display: flex; align-items: baseline; justify-content: center; white-space: nowrap; }
+.idle-clock { min-width: 4ch; margin-left: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.idle-do { all: unset; cursor: pointer; margin-left: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.idle-do:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+.idle-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: currentColor; opacity: .4; transform-origin: 0 50%; transition: transform 1s linear; }
+.idle.closed .idle-clock { display: none; }
+.idle.closed .idle-bar { opacity: 0; transition: opacity .2s; }
+.idle-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 430px) { .idle { font-size: 13px; padding: 10px 12px; } .idle-do { margin-left: 8px; } .idle.closed .idle-in > :first-child { white-space: normal; } }
+@media (prefers-reduced-motion: reduce) { .idle, .idle-bar { transition: none; } }
 
 /* ---------- The viewer's version, and what changed in it ---------- */
 .ver {
@@ -1272,6 +1347,26 @@ body.swiping, body.swiping * { user-select: none; -webkit-user-select: none; cur
 .moremenu, .pgmenu { transform-origin: top center; }
 .moremenu { transform-origin: top right; }
 @media (prefers-reduced-motion: reduce) { .lens, .dcap, .dcap i, .pgt button svg, .tb-t, .serving { transition: none; } .dtip { animation: none; } }
+/* ---------- The report: built by printReport for the print dialog (to paper or PDF), shown only there ---------- */
+.report { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  html, body { background: #fff !important; overflow: visible !important; height: auto !important; }
+  body > :not(.report) { display: none !important; }
+  .report { display: block; color: #1a1a1a; font: 9.5pt/1.4 "Nunito Sans", system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .report h1 { margin: 0 0 4px; font: 450 20pt/1.15 "Newsreader", Georgia, serif; }
+  .report h2 { margin: 18px 0 4px; padding-top: 6px; border-top: 1.5pt solid #144E77; font-size: 13pt; color: #144E77; break-after: avoid; }
+  .report h3 { margin: 12px 0 3px; font-size: 10.5pt; break-after: avoid; }
+  .report .rp-meta { margin: 0; color: #555; }
+  .report .rp-n { margin: 0 0 3px; color: #555; font-size: 8.5pt; }
+  .report .rp-block { break-inside: avoid; }
+  .report table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; break-inside: avoid; }
+  .report th, .report td { padding: 2.5px 6px; border-bottom: .5pt solid #d6d6d6; text-align: right; white-space: nowrap; }
+  .report th:first-child, .report td:first-child { text-align: left; }
+  .report thead th { color: #555; font-weight: 600; border-bottom: .8pt solid #888; }
+  .report th.rp-part { text-align: left; padding-top: 6px; font-weight: 700; color: #144E77; border-bottom: .5pt solid #d6d6d6; }
+  .report .rp-foot { margin: 14px 0 0; color: #777; font-size: 8pt; }
+}
 </style></head><body>
 <div class="preview" id="preview" aria-hidden="true" inert hidden></div>
 <div class="opening" id="opening" role="status" hidden><div class="op-name" id="op-name"></div><div class="op-track"><i id="op-fill"></i></div><div class="op-line"><span id="op-stage"></span><span class="op-pct" id="op-pct"></span></div></div>
@@ -1284,11 +1379,11 @@ body.swiping, body.swiping * { user-select: none; -webkit-user-select: none; cur
 <noscript><p class="lede">The log needs JavaScript.</p></noscript>
 <section class="gate" id="gate">
 <label class="drop" id="drop">
-<input type="file" id="pick" multiple accept=".mlog,.tgz,.gz,.gpx,.trp,application/octet-stream,application/gzip,application/gpx+xml">
+<input type="file" id="pick" multiple accept=".mlog,.tgz,.gz,.gpx,.trp,.log,application/octet-stream,application/gzip,application/gpx+xml">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5"/></svg>
 <b>Drop a .mlog file here</b>
 <span>or <u>choose a file</u></span>
-<small>An iPhone’s sysdiagnose (.tar.gz) opens too, with a .gpx track for the map; so does a drive-test log (.trp) of a Qualcomm phone.</small>
+<small>An iPhone’s sysdiagnose (.tar.gz) opens too, with a .gpx track for the map; so do drive-test logs: a .trp, or a field-test app’s .log (.log.gz).</small>
 </label>
 <div class="sent" id="sent">
 <button type="button" class="sent-more" id="sent-more" aria-expanded="false" aria-controls="sent-body">What is uploaded<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></svg></button>
@@ -1297,7 +1392,8 @@ body.swiping, body.swiping * { user-select: none; -webkit-user-select: none; cur
 <dt>A log from the app</dt><dd>All of it except the raw packets: those are removed on your device.</dd>
 <dt>An iPhone’s sysdiagnose</dt><dd>The modem’s trace, the modem’s network messages from the system log (cells, levels, registration) and the calls’ signalling with their codec (SIP, phone numbers included, as in a log from the app). SMS, the SIM and the rest of the archive stay on your device.</dd>
 <dt>A .gpx track</dt><dd>Its points within the log’s time.</dd>
-<dt>A .trp</dt><dd>The modem’s packets from its Qualcomm channel, the phone’s model, the drive’s track and the time zone. The values decoded on the phone, its serial number and phone numbers and the rest of the file stay on your device.</dd>
+<dt>A .trp</dt><dd>The modem’s packets from its raw channel; of a log without them, what was decoded of its cells (levels, scheduling, rates) and its network messages. The phone’s model, the drive’s track and the time zone. Its serial number and phone numbers, calls, web pages and the rest of the file stay on your device.</dd>
+<dt>A .log</dt><dd>The modem’s own records, the phone’s maker, model and Android version, the modem’s firmware, which SIM slot each SIM is in, the places and your time zone. Android’s records (the phone’s and the SIMs’ identities, cells, calls), the app’s own and the rest of the file stay on your device.</dd>
 </dl>
 <p>Up to 64 MB can be uploaded; the file itself may be bigger. Nothing is kept: the log is dropped after 5 minutes without use.</p>
 <p>A sysdiagnose needs Apple’s Baseband logging profile on the iPhone. Several dropped together open as one log.</p>
@@ -1324,7 +1420,7 @@ body.swiping, body.swiping * { user-select: none; -webkit-user-select: none; cur
 <button class="ghost tool" id="custom-open" type="button" aria-haspopup="dialog" aria-label="Customization" title="Customization"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12C22 6.48 17.52 2 12 2S2 6.48 2 12s4.48 10 10 10c.84 0 2 .12 2-1 0-.61-.32-1.08-.63-1.55-.46-.68-.92-1.36-.37-2.45.67-1.33 1.78-1.33 3.48-1.33.85 0 1.85 0 3.02-.17C21.6 15.2 22 13.91 22 12Z"/><circle cx="9.5" cy="8.5" r="1.5"/><circle cx="16.5" cy="9.5" r="1.5"/><path d="M7 15h.01"/></svg></button>
 <button class="ver" id="ver" type="button" aria-haspopup="dialog"></button>
 <button class="ghost" id="app-open" type="button" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="2"/><path d="M7 12h2"/></svg><span class="w">Open in Efira</span></button>
-<div class="getpair"><button class="ghost" id="get" type="button" title="Download the modem log (.mlog)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span class="w">Download</span><span class="ext">.mlog</span></button><button class="ghost more" id="get-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Download the track" title="The track: CSV, GPX, KML" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button></div>
+<div class="getpair"><button class="ghost" id="get" type="button" title="Download the modem log (.mlog)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span class="w">Download</span><span class="ext">.mlog</span></button><button class="ghost more" id="get-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More files" title="Statistics, report and the track" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button></div>
 <button class="ghost tool more-b" id="more-b" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More" title="More"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.00449 12.5V12M18.0045 12.5V12M12.0045 12.5V12M7.00449 12.5C7.00449 11.9477 6.55677 11.5 6.00449 11.5C5.4522 11.5 5.00449 11.9477 5.00449 12.5C5.00449 13.0523 5.4522 13.5 6.00449 13.5C6.55677 13.5 7.00449 13.0523 7.00449 12.5ZM19.0045 12.5C19.0045 11.9477 18.5568 11.5 18.0045 11.5C17.4522 11.5 17.0045 11.9477 17.0045 12.5C17.0045 13.0523 17.4522 13.5 18.0045 13.5C18.5568 13.5 19.0045 13.0523 19.0045 12.5ZM13.0045 12.5C13.0045 11.9477 12.5568 11.5 12.0045 11.5C11.4522 11.5 11.0045 11.9477 11.0045 12.5C11.0045 13.0523 11.4522 13.5 12.0045 13.5C12.5568 13.5 13.0045 13.0523 13.0045 12.5Z"/></svg></button>
 </div>
 </header>
@@ -1432,6 +1528,7 @@ body.swiping, body.swiping * { user-select: none; -webkit-user-select: none; cur
 </div>
 </div>
 <div class="sigfilter" id="sigfilter" role="dialog" aria-label="Filter" hidden><div class="sf-hd"><b>Filter</b><button class="ghost sm" id="sf-reset" type="button">Reset</button></div>
+<div class="sf-find"><label class="sf-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="sf-q" type="text" autocomplete="off" spellcheck="false" placeholder="Search message types" aria-label="Search message types"><span class="sf-n" id="sf-n" aria-live="polite"></span><button class="sf-clear" id="sf-qx" type="button" tabindex="-1" aria-label="Clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></label></div>
 <div class="sf-tpl" id="sf-tpl"><div class="sf-tpl-in"><div class="sf-chips" id="sf-chips"><button class="tpl-save hide" id="sf-save" type="button" tabindex="-1"><span class="pl"></span>Save as template</button></div>
 <div class="sf-name" id="sf-name" inert><div class="sf-name-in"><div class="sf-field"><input id="sf-in" type="text" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Template name"><button class="sf-clear" id="sf-clear" type="button" aria-label="Clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div class="sf-btns"><button class="ghost sm" id="sf-back" type="button">Cancel</button><button class="sf-go" id="sf-go" type="button">Save</button></div></div></div></div></div>
@@ -1439,6 +1536,8 @@ body.swiping, body.swiping * { user-select: none; -webkit-user-select: none; cur
 <div class="getmenu moremenu" id="moremenu" role="menu" hidden></div>
 <div class="getmenu pgmenu" id="pgmenu" role="menu" aria-label="Pages" hidden></div>
 <div class="getmenu" id="getmenu" role="menu" hidden>
+<button type="button" role="menuitem" data-get="stats">Statistics <small>.csv</small></button>
+<button type="button" role="menuitem" data-get="report">Report <small>.pdf</small></button>
 <button type="button" role="menuitem" data-get="csv">Track with readings <small>.csv</small></button>
 <button type="button" role="menuitem" data-get="gpx">Track <small>.gpx</small></button>
 <button type="button" role="menuitem" data-get="kml">Track in the map’s colours <small>.kml</small></button>
@@ -1457,5 +1556,7 @@ body.swiping, body.swiping * { user-select: none; -webkit-user-select: none; cur
 <div class="news-body" id="news-body"></div>
 </div>
 </div>
-<script src="/mlog/view-61.js"></script>
+<div class="idle" id="idle" hidden><span class="idle-said" id="idle-said" role="status"></span>
+<div class="idle-in" id="idle-in"><span id="idle-text"></span><span class="idle-clock" id="idle-clock" aria-hidden="true"></span><button class="idle-do" id="idle-do" type="button"></button></div><i class="idle-bar" id="idle-bar"></i></div>
+<script src="/mlog/view-66.js"></script>
 </body></html>

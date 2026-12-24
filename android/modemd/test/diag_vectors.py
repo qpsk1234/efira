@@ -48,12 +48,12 @@ def read_tables():
         elif words[0] == "cols" and words[1] == "=":
             columns_of[code] = columns_of[words[2]]
         elif words[0] == "cols":
-            columns_of[code] = [re.fullmatch(r"([a-z0-9_]+)(?:\[\d+\])?=?", w).group(1) for w in words[1:]]
+            columns_of[code] = [re.fullmatch(r"([a-z0-9_]+)(?:\[\d+\])?(=?)\??", w).groups() for w in words[1:]]
         elif len(words) == 3 and words[1] == "=":
             logs[code].append(Row(words[0], next(r for r in logs[code] if r.text == words[2]).cells))
         else:
-            cells = {}
-            for word, name in zip(words[1:], columns_of[code]):
+            cells = {name: [0] if number else [None, None] for name, number in columns_of[code]}   # for those a row leaves out
+            for word, (name, _) in zip(words[1:], columns_of[code]):
                 cells[name] = [None if p == "-" else tuple(map(int, p.split(":"))) if ":" in p else int(p) for p in word.split(",")]
             logs[code].append(Row(words[0], cells))
     return logs
@@ -163,9 +163,11 @@ def b16d(row):
         put(rec, 0, row.f("pusch"), pick(0, 1, 1))
         put(rec, 0, row.f("carrier"), pick(0, 0, 1, 2))
         mcs = row.f("mcs")
-        put(rec, 0, (mcs[0] + 8 * ca * row.n("ca_size"), mcs[1]), pick(*range(32)))
+        if mcs:
+            put(rec, 0, (mcs[0] + 8 * ca * row.n("ca_size"), mcs[1]), pick(*range(32)))
         retx = row.f("retx")
-        put(rec, 0, (retx[0] + 8 * ca * row.n("ca_size"), retx[1]), pick(0, 0, 0, 1, 2))
+        if retx:
+            put(rec, 0, (retx[0] + 8 * ca * row.n("ca_size"), retx[1]), pick(0, 0, 0, 1, 2))
         out += rec
     return out
 
@@ -497,8 +499,9 @@ def serving_snr(row):
     put(out, 0, row.f("trs"), pick(0, 1))
     put(out, 0, row.f("pci"), cell[0])
     put(out, 0, row.f("arfcn"), cell[1])
-    for i in range(4):
-        put(out, 0, row.f("snr", i), pick(int(1024 * 10 ** (rnd.uniform(-10, 35) / 10)), int(1024 * 10 ** (rnd.uniform(-10, 35) / 10)), 0, rnd.getrandbits(32)))
+    for i in range(6):
+        if row.f("snr", i):
+            put(out, 0, row.f("snr", i), pick(int(1024 * 10 ** (rnd.uniform(-10, 35) / 10)), int(1024 * 10 ** (rnd.uniform(-10, 35) / 10)), 0, rnd.getrandbits(32)))
     return out
 
 
@@ -678,7 +681,8 @@ def session(tables, number, packets=160):
 
 
 if __name__ == "__main__":
-    all_tables = read_tables()
+    # Logs whose rows have no maker here yet are left out rather than stopping the run.
+    all_tables = {code: rows for code, rows in read_tables().items() if code in MAKERS}
     if len(sys.argv) == 3 and sys.argv[1] == "sweep":
         rnd.seed(int(sys.argv[2]))
         print("\n".join(sweep(all_tables) + rtp_calls(int(sys.argv[2]))))

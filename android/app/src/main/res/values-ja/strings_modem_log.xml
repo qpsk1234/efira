@@ -164,4 +164,24 @@
     <string name="modem_log_into">フォルダー</string>
     <!-- %1$s: folder name. -->
     <string name="modem_log_saved_in">保存済み · %1$s</string>
+    <string name="modem_log_making">生ログを読み込み中… %1$d%%</string>
+    <string name="modem_log_stop_loading">開くのを中止</string>
+    <string name="modem_log_raw_failed">生ログを開けませんでした: %1$s</string>
+    <string name="modem_mark_now">この瞬間にマーク</string>
+    <string name="modem_mark_number">マーク %1$d</string>
+    <string name="modem_trim_lacks">一部のレコードが含まれていません: 壊れているか、より新しいバージョンのアプリのものです。</string>
+    <string name="modem_trim_lacks_end">元の末尾が読めないため、その部分には含まれていません。</string>
+    <string name="modem_trim_lacks_unwritten">最後のレコードが欠けています: 端末の空き容量が不足していました。</string>
+    <string name="modem_trim_not_replaced">«%1$s» は置き換えられませんでした: 一部が読めません。代わりに部分を新しいログとして保存してください。</string>
+    <string name="modem_log_others">別のインストールのセッション</string>
+    <string name="modem_log_others_hint">Androidがこのインストールから隠すため、%1$s に残っています。アクセスを許可するとここで表示でき、全体で最後の3件だけを保持します。</string>
+    <string name="modem_log_others_access">アクセスを許可</string>
+    <string name="modem_log_others_wrong">%1$s にあります: そのフォルダを選んでください。</string>
+    <string name="modem_log_others_mark">別のインストール</string>
+    <string name="modem_log_collect">セルを収集</string>
+    <string name="modem_log_collect_hint">ファイルに不足しているもの: セル、PCI、チャネル、TAC、サイト。</string>
+    <string name="modem_log_collecting">ログを確認中… %1$d%%</string>
+    <string name="modem_log_collected">収集しました: %1$d件。</string>
+    <string name="modem_log_collected_none">ファイルに不足しているものはありません。</string>
+    <string name="modem_log_collect_failed">ログを読めませんでした。</string>
 </resources>

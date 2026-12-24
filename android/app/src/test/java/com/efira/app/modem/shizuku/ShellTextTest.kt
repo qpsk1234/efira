@@ -76,6 +76,10 @@ class ShellTextTest {
         )
         assertEquals(listOf("internet", "ims", "mms"), links.map { it.apn })
         assertEquals(listOf("9", "5", null), links.map { it.qci })
+        // Class 0 is none.
+        val zero = "{Pair{1 $apn}= state: CONNECTED, transport: WWAN, id: 2, netId: 106, network type: LTE_CA, APN Setting: $apn, link properties: {InterfaceName: rmnet2 LinkAddresses: [ ] MTU: 1500 }, " +
+            "default QoS: EpsQos { qosClassId=0 downlink=null uplink=null}, fail cause: NONE, network validation status: UNSUPPORTED}"
+        assertNull(RegistryDump.links(zero).single().qci)
         assertEquals(listOf(false, false, null), links.map { it.nrQos })
         assertEquals(listOf("default", "supl"), links[0].types)
         // The stacked link's own name and width aren't the connection's.
@@ -226,6 +230,29 @@ class ShellTextTest {
         val merged = sim(serving, known, mode = NetworkMode.LTE_CA).withCarriers(listOf(ShellCarrier(true, Rat.LTE, null, null, null, 20_000), ShellCarrier(false, Rat.LTE, null, null, null, 10_000)))
         assertEquals(listOf(known.copy(bandwidthKhz = 10_000)), merged.secondary)
         assertEquals(20_000, merged.primary!!.bandwidthKhz)
+    }
+
+    @Test
+    fun aCarrierOfZerosIsTheNrLegAndroidHasAlready() {
+        // SM8550, Android 15, NSA (real line): the radio lists the NR leg as zeros, Android's cell list names it.
+        val carriers = RegistryDump.carriers(
+            "[{mConnectionStatus=PrimaryServing,mCellBandwidthDownlinkKhz=10000,mCellBandwidthUplinkKhz=0,mNetworkType=LTE_CA,mFrequencyRange=UNKNOWN,mDownlinkChannelNumber=0,mUplinkChannelNumber=0,mContextIds=[0, 1],mPhysicalCellId=273,mBand=0,mDownlinkFrequency=0,mUplinkFrequency=0}, " +
+                "{mConnectionStatus=SecondaryServing,mCellBandwidthDownlinkKhz=0,mCellBandwidthUplinkKhz=0,mNetworkType=NR,mFrequencyRange=UNKNOWN,mDownlinkChannelNumber=0,mUplinkChannelNumber=0,mContextIds=[1],mPhysicalCellId=0,mBand=0,mDownlinkFrequency=0,mUplinkFrequency=0}]",
+        )
+        assertEquals(listOf(ShellCarrier(true, Rat.LTE, 273, null, null, 10_000), ShellCarrier(false, Rat.NR, null, null, null, null)), carriers)
+        val serving = RadioCell(Rat.LTE, CellRole.PRIMARY, pci = 273, arfcn = 1602, band = 3, rsrp = -80.0)
+        val leg = RadioCell(Rat.NR, CellRole.SECONDARY, pci = 983, arfcn = 474_250, band = 40, rsrp = -96.0)
+        val merged = sim(serving, leg, mode = NetworkMode.NR_NSA).withCarriers(carriers)
+        assertEquals(listOf(leg), merged.secondary)
+        // Without the leg in Android's list the blank still marks one: a cell with nothing known, not cell 0.
+        val alone = sim(serving).withCarriers(carriers)
+        assertEquals(NetworkMode.NR_NSA, alone.mode)
+        assertEquals(listOf(RadioCell(Rat.NR, CellRole.SECONDARY)), alone.secondary)
+        // With a width, PCI 0 is cell 0.
+        assertEquals(
+            listOf(ShellCarrier(false, Rat.NR, 0, null, null, 20_000)),
+            RegistryDump.carriers("[{mConnectionStatus=SecondaryServing,mCellBandwidthDownlinkKhz=20000,mNetworkType=NR,mDownlinkChannelNumber=0,mPhysicalCellId=0,mBand=0}]"),
+        )
     }
 
     @Test
@@ -493,6 +520,10 @@ class ShellTextTest {
         val nr = DataCallQos.parse("[SetupDataCallResult{cause: NONE, cid: 3, defaultQos: Qos.nr(NrQos{fiveQi: 9, downlink: QosBandwidth{maxBitrateKbps: 0, guaranteedBitrateKbps: 0}}), qosSessions: []}]")
         assertEquals("9", nr.single().qci)
         assertEquals(true, nr.single().nrQos)
+        // A Galaxy's radio names no class for some connections and writes 0.
+        val none = DataCallQos.parse("[SetupDataCallResult{cause: NONE, cid: 4, defaultQos: Qos.eps(EpsQos{qci: 0, downlink: QosBandwidth{maxBitrateKbps: 0, guaranteedBitrateKbps: 0}}), qosSessions: []}]")
+        assertNull(none.single().qci)
+        assertNull(none.single().nrQos)
         assertEquals(
             listOf("1 Data_Call_Setup: cid 18, rmnet17", "1 Data_Call_Setup_Failure: service option not subscribed"),
             events(
@@ -686,5 +717,30 @@ class ShellTextTest {
         assertEquals(links, tracker.of(0)!!.links)
         assertTrue(tracker.on(QcDecode.log(ShellLogs.links(10, 7_000, 1, emptyList())) as ShellLinks))
         assertEquals(emptyList<Any>(), tracker.of(0)!!.links)
+    }
+
+    @Test
+    fun phoneDumpCarriersFallbackAndLocalLogsStop() {
+        val dump = """
+            Phone 0:
+              mPhoneId=0
+              mPhysicalChannelConfigs=[{connectionStatus=1, networkType=13, earfcn=1300, pci=123, band=3, bandwidth=20}, {connectionStatus=2, networkType=20, nrArfcn=641760, pci=42, band=78, cellBandwidthDownlinkKhz=100000}]
+            Phone 1:
+              mPhoneId=1
+              mPhysicalChannelConfigs=[]
+            Local Logs:
+              Phone 0:
+              mPhysicalChannelConfigs=[{connectionStatus=1, networkType=13, earfcn=9999, pci=99, band=1, bandwidth=5}]
+        """.trimIndent()
+        val parsed = PhoneDump.parseCarriers(dump)
+        assertEquals(setOf(0, 1), parsed.keys)
+        assertEquals(
+            listOf(
+                ShellCarrier(primary = true, rat = Rat.LTE, pci = 123, arfcn = 1300, band = 3, bandwidthKhz = 20_000),
+                ShellCarrier(primary = false, rat = Rat.NR, pci = 42, arfcn = 641760, band = 78, bandwidthKhz = 100_000),
+            ),
+            parsed[0],
+        )
+        assertEquals(emptyList<ShellCarrier>(), parsed[1])
     }
 }

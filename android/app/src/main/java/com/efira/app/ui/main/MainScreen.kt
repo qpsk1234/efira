@@ -46,8 +46,10 @@ import com.efira.app.map.MapStyles
 import com.efira.app.map.ModemLinks
 import com.efira.app.modem.FileMatch
 import com.efira.app.ui.components.LocalModalHost
+import com.efira.app.ui.components.MODAL_SHADE
 import com.efira.app.ui.components.ModalHost
 import com.efira.app.ui.components.ModalHostLayer
+import com.efira.app.ui.components.clearOfSides
 import com.efira.app.ui.map.MapCreditsPopup
 import com.efira.app.ui.map.MapCreditsState
 import com.efira.app.ui.map.dismissCreditsOnOutsidePress
@@ -60,6 +62,9 @@ import com.efira.app.ui.modem.ModemSection
 import com.efira.app.ui.modem.NoMapNotice
 import com.efira.app.ui.modem.rememberMapDrawable
 import com.efira.app.ui.settings.SettingsScreen
+import com.efira.app.ui.settings.coversBlur
+import com.efira.app.ui.settings.coversShade
+import com.efira.app.ui.settings.coversWhole
 import com.efira.app.ui.theme.appColors
 import com.efira.app.ui.modem.barAway
 
@@ -94,6 +99,8 @@ fun MainScreen(services: EfiraApp.Services, darkTheme: Boolean, onMapDarkness: (
     val navShift by animateFloatAsState(if (!settingsOpen && (fullScreen || barAway)) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = 380f), label = "nav")
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navBottom = maxOf(12.dp, bottomInset + 4.dp)
+    // The pages' blur as last drawn (px), for the bars over identities in screenshots
+    val pageBlur = remember { floatArrayOf(0f) }
     val modalBlur by animateFloatAsState(if (modalHost.anyVisible) 1f else 0f, tween(if (modalHost.anyVisible) 200 else 160), label = "modal-blur")
 
     // The map engine is created when its section first opens (or the map first stands beside the modem pages), then kept.
@@ -120,7 +127,13 @@ fun MainScreen(services: EfiraApp.Services, darkTheme: Boolean, onMapDarkness: (
         host.fileWanted = fileWanted ?: return@LaunchedEffect
         fileWanted = null
     }
-    // Likewise for a file shown from Settings.
+    // Likewise for a collected cell and a file shown from Settings.
+    var collectedWanted by remember { mutableStateOf<com.efira.app.core.CollectedCell?>(null) }
+    LaunchedEffect(mapHost, collectedWanted) {
+        val host = mapHost ?: return@LaunchedEffect
+        host.collectedWanted = collectedWanted ?: return@LaunchedEffect
+        collectedWanted = null
+    }
     var fileShown by remember { mutableStateOf<com.efira.app.core.CellFiles.Entry?>(null) }
     LaunchedEffect(mapHost, fileShown) {
         val host = mapHost ?: return@LaunchedEffect
@@ -150,7 +163,8 @@ fun MainScreen(services: EfiraApp.Services, darkTheme: Boolean, onMapDarkness: (
                 // Blur under a screenshot (ui/shot)
                 val radius = maxOf(4.dp.toPx() * modalBlur, com.efira.app.ui.shot.underShot(this, shutter))
                 renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Clamp) else null
-            },
+                pageBlur[0] = radius
+            }.coversBlur { pageBlur[0] }.coversShade { MODAL_SHADE * modalBlur },
           ) {
           // What the shutter captures; not the bar or sheets
           com.efira.app.ui.shot.ShotSource(shutter) {
@@ -172,11 +186,20 @@ fun MainScreen(services: EfiraApp.Services, darkTheme: Boolean, onMapDarkness: (
             AnimatedVisibility(settingsOpen, enter = fadeIn(tween(180)), exit = fadeOut(tween(140))) {
                 // Here, not above: Back goes to the newest handler, and this one must be newer than the modem's own.
                 androidx.activity.compose.BackHandler(settingsOpen) { settingsOpen = false }
-                SettingsScreen(services, onShowFile = { entry ->
-                    fileShown = entry
-                    settingsOpen = false
-                    modemNav.section = ModemSection.MAP
-                })
+                SettingsScreen(
+                    services,
+                    onShowFile = { entry ->
+                        fileShown = entry
+                        settingsOpen = false
+                        modemNav.section = ModemSection.MAP
+                    },
+                    onCollected = { cell ->
+                        collectedWanted = cell
+                        settingsOpen = false
+                        modemNav.section = ModemSection.MAP
+                    },
+                    modifier = coversWhole(),
+                )
             }
             }
           }
@@ -192,10 +215,12 @@ fun MainScreen(services: EfiraApp.Services, darkTheme: Boolean, onMapDarkness: (
                 gearDot = com.efira.app.ui.settings.updateWaits(services),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .clearOfSides()
                     .graphicsLayer {
                         translationY = navShift * 120.dp.toPx()
                         alpha = 1f - navShift
-                    },
+                    }
+                    .coversWhole { navShift <= 0f },
             )
             }
             com.efira.app.ui.settings.ImportSheet(services)

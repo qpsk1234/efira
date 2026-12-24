@@ -37,4 +37,5 @@
     <string name="gps_spoofed">GPS なりすまし · ネットワーク</string>
     <string name="gps_spoofed_no_place">GPS なりすまし · 位置なし</string>
     <string name="modem_map_label_band">バンド</string>
+    <string name="modem_map_nr_only">5Gのみ</string>
 </resources>

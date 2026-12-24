@@ -399,24 +399,58 @@ internal object NasLte {
     private val keySet: (Int) -> String = { value -> (if (value and 0x07 == 7) "no key" else (value and 0x07).toString()) + if (value and 0x08 != 0) " (mapped)" else "" }
     private val spare: (Int) -> String = Int::toString
 
-    private fun esmContainer(name: String, b: ByteArray): AsnNode = decode(b, null)?.let { AsnNode(name, null, it.children) } ?: raw(name, b)
+    /** ESM message container (§9.9.3.15): one ESM message; anything else stays bytes. */
+    private fun esmContainer(name: String, b: ByteArray): AsnNode = (if (isEsm(b)) decode(b, null) else null)?.let { AsnNode(name, null, it.children) } ?: raw(name, b)
 
+    internal fun isEsm(b: ByteArray): Boolean = b.isNotEmpty() && u8(b, 0) and 0x0F == 0x02
+
+    /**
+     * Serving PLMN rate control (§9.9.4.28, also 24.501 §9.11.4.20): uplink NAS data PDUs allowed per 6 minutes;
+     * 0xFFFF = not restricted.
+     */
+    internal fun servingPlmnRateControl(name: String, b: ByteArray): AsnNode {
+        if (b.size < 2) return raw(name, b)
+        val v = (u8(b, 0) shl 8) or u8(b, 1)
+        return leaf(name, if (v == 0xFFFF) "unrestricted" else "$v PDUs / 6 min")
+    }
+
+    /** Causes 95–111, the same for every protocol of TS 24.008, 24.301 and 24.501. */
+    internal val PROTOCOL_ERRORS = mapOf(
+        95 to "semantically incorrect message", 96 to "invalid mandatory information", 97 to "message type non-existent or not implemented",
+        98 to "message type not compatible with the protocol state", 99 to "information element non-existent or not implemented",
+        100 to "conditional IE error", 101 to "message not compatible with the protocol state", 111 to "protocol error, unspecified",
+    )
+
+    /** Table 9.9.3.9.1. */
     private val EMM_CAUSES = mapOf(
         2 to "IMSI unknown in HSS", 3 to "illegal UE", 5 to "IMEI not accepted", 6 to "illegal ME", 7 to "EPS services not allowed",
         8 to "EPS and non-EPS services not allowed", 9 to "UE identity cannot be derived by the network", 10 to "implicitly detached",
         11 to "PLMN not allowed", 12 to "tracking area not allowed", 13 to "roaming not allowed in this tracking area",
         14 to "EPS services not allowed in this PLMN", 15 to "no suitable cells in tracking area", 16 to "MSC temporarily not reachable",
         17 to "network failure", 18 to "CS domain not available", 19 to "ESM failure", 20 to "MAC failure", 21 to "synch failure",
-        22 to "congestion", 25 to "not authorized for this CSG", 35 to "requested service option not authorized in this PLMN",
-        40 to "no EPS bearer context activated", 42 to "severe network failure",
-    )
+        22 to "congestion", 23 to "UE security capabilities mismatch", 24 to "security mode rejected, unspecified",
+        25 to "not authorized for this CSG", 26 to "non-EPS authentication unacceptable", 31 to "redirection to 5GCN required",
+        35 to "requested service option not authorized in this PLMN", 36 to "IAB-node operation not authorized",
+        39 to "CS service temporarily not available", 40 to "no EPS bearer context activated", 42 to "severe network failure",
+        78 to "PLMN not allowed to operate at the present UE location", 80 to "disaster roaming for the determined PLMN not allowed",
+    ) + PROTOCOL_ERRORS
+
+    /** Table 9.9.4.4.1. */
     private val ESM_CAUSES = mapOf(
         8 to "operator determined barring", 26 to "insufficient resources", 27 to "missing or unknown APN", 28 to "unknown PDN type",
         29 to "user authentication failed", 30 to "request rejected by serving or PDN gateway", 31 to "request rejected, unspecified",
         32 to "service option not supported", 33 to "requested service option not subscribed", 34 to "service option temporarily out of order",
-        36 to "regular deactivation", 38 to "network failure", 50 to "PDN type IPv4 only allowed", 51 to "PDN type IPv6 only allowed",
-        52 to "single address bearers only allowed", 54 to "PDN connection does not exist", 65 to "maximum number of EPS bearers reached",
-    )
+        35 to "PTI already in use", 36 to "regular deactivation", 37 to "EPS QoS not accepted", 38 to "network failure", 39 to "reactivation requested",
+        41 to "semantic error in the TFT operation", 42 to "syntactical error in the TFT operation", 43 to "invalid EPS bearer identity",
+        44 to "semantic errors in packet filters", 45 to "syntactical errors in packet filters", 47 to "PTI mismatch",
+        49 to "last PDN disconnection not allowed", 50 to "PDN type IPv4 only allowed", 51 to "PDN type IPv6 only allowed",
+        52 to "single address bearers only allowed", 53 to "ESM information not received", 54 to "PDN connection does not exist",
+        55 to "multiple PDN connections for a given APN not allowed", 56 to "collision with network initiated request",
+        57 to "PDN type IPv4v6 only allowed", 58 to "PDN type non IP only allowed", 59 to "unsupported QCI value", 60 to "bearer handling not supported",
+        61 to "PDN type Ethernet only allowed", 65 to "maximum number of EPS bearers reached",
+        66 to "requested APN not supported in current RAT and PLMN combination", 81 to "invalid PTI value",
+        112 to "APN restriction value incompatible with active EPS bearer context", 113 to "multiple accesses to a PDN connection not allowed",
+    ) + PROTOCOL_ERRORS
 
     // ── Shared IEs ────────────────────────────────────────────────────────
 
@@ -529,6 +563,27 @@ internal object NasLte {
         // Downlink / Uplink NAS Transport: an SMS over SGs.
         0x62 to Message(listOf(smsContainer)),
         0x63 to Message(listOf(smsContainer)),
+        // Downlink / Uplink Generic NAS Transport (TS 24.301 §8.2.30–8.2.31): LPP or LCS container.
+        0x68 to Message(
+            listOf(
+                Element("genericMessageContainerType", Form.V, 1, show = { name, b ->
+                    val value = u8(b, 0)
+                    leaf(name, when (value) { 1 -> "1 (LPP)"; 2 -> "2 (LCS)"; else -> value.toString() })
+                }),
+                Element("genericMessageContainer", Form.LVE),
+            ),
+            mapOf(0x65 to Element("additionalInformation", Form.TLV)),
+        ),
+        0x69 to Message(
+            listOf(
+                Element("genericMessageContainerType", Form.V, 1, show = { name, b ->
+                    val value = u8(b, 0)
+                    leaf(name, when (value) { 1 -> "1 (LPP)"; 2 -> "2 (LCS)"; else -> value.toString() })
+                }),
+                Element("genericMessageContainer", Form.LVE),
+            ),
+            mapOf(0x65 to Element("additionalInformation", Form.TLV)),
+        ),
     )
 
     /** Detach differs by direction: the UE identifies itself, the network may give a cause. */
@@ -548,7 +603,7 @@ internal object NasLte {
         0x8 to Element("radioPriority", Form.HALF), 0x34 to Element("packetFlowIdentifier", Form.TLV, show = NasGsm::packetFlow), 0x5E to Element("apnAmbr", Form.TLV, show = ::ambr),
         0x58 to Element("esmCause", Form.TV, 2, cause(ESM_CAUSES)), 0x27 to pcoDown, 0xB to Element("connectivityType", Form.HALF),
         0xC to Element("wlanOffloadIndication", Form.HALF), 0x33 to Element("nbifomContainer", Form.TLV), 0x66 to Element("headerCompressionConfiguration", Form.TLV),
-        0x9 to Element("controlPlaneOnlyIndication", Form.HALF), 0x7B to epcoDown, 0x6E to Element("servingPlmnRateControl", Form.TLV),
+        0x9 to Element("controlPlaneOnlyIndication", Form.HALF), 0x7B to epcoDown, 0x6E to Element("servingPlmnRateControl", Form.TLV, show = ::servingPlmnRateControl),
         0x5F to Element("extendedApnAmbr", Form.TLV, show = ::extendedApnAmbr), 0x5C to Element("extendedEpsQos", Form.TLV, show = ::extendedQos),
     )
 
@@ -650,8 +705,9 @@ internal object NasLte {
                 parts += leaf("sequenceNumber", u8(message, 5).toString())
                 trace?.element("messageAuthenticationCode", 1, 4)
                 trace?.end(6)
-                // Integrity only: the inner message is readable; ciphered, it is not.
-                val inner = if (security == 1 || security == 3) decode(message.copyOfRange(6, message.size), uplink, trace?.shifted(6)) else null
+                // Integrity only: the inner message is readable; ciphered, it is not. It is a plain message (§9.7).
+                val plain = message.size > 6 && (u8(message, 6) == 0x07 || u8(message, 6) and 0x0F == 0x02)
+                val inner = if ((security == 1 || security == 3) && plain) decode(message.copyOfRange(6, message.size), uplink, trace?.shifted(6)) else null
                 if (inner == null) trace?.done()
                 if (inner != null) parts += AsnNode("message", null, inner.children) else parts += leaf("ciphered", AsnSchema.hex(message.copyOfRange(6, message.size)))
             }

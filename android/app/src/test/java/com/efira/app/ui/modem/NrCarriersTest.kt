@@ -30,20 +30,25 @@ class NrCarriersTest {
         )
         val carriers = DiagStats.parse(JSONObject("""{"ok":true,"ms":1000,"carriers":[],"nr":[${nr.joinToString(",")}]}""")).nr
         assertEquals(listOf("PCell", "SCell 1", "SCell 2", "SCell 3"), nrTitles(carriers))
+        // An NR leg beside LTE.
+        assertEquals(listOf("PSCell", "SCell 1", "SCell 2", "SCell 3"), nrTitles(carriers, leg = true))
         val marked = carriers.map { if (it.arfcn == 2_074_267L) it.copy(pscell = true) else it }
         assertEquals(listOf("PCell", "SCell 1", "PSCell", "SCell 2"), nrTitles(marked))
     }
 
     @Test
-    fun manyCarriersGoIntoEvenBlocksOfFourAtMost() {
-        assertEquals(listOf(1), nrBlocks(1))
-        assertEquals(listOf(5), nrBlocks(5))
-        assertEquals(listOf(3, 3), nrBlocks(6))
-        assertEquals(listOf(4, 3), nrBlocks(7))
+    fun aMatrixHasFiveCarriersInALineAndTheRestBelow() {
+        assertEquals(listOf(1), carrierBlocks(1))
+        assertEquals(listOf(5), carrierBlocks(5))
+        assertEquals(listOf(5, 1), carrierBlocks(6))
         // NR-DC on Verizon: n77 and seven n261.
-        assertEquals(listOf(4, 4), nrBlocks(8))
-        assertEquals(listOf(4, 3, 3), nrBlocks(10))
-        assertEquals(listOf(4, 4, 4, 4), nrBlocks(16))
+        assertEquals(listOf(5, 3), carrierBlocks(8))
+        assertEquals(listOf(5, 5), carrierBlocks(10))
+        assertEquals(listOf(5, 5, 5, 1), carrierBlocks(16))
+        // A narrow page.
+        assertEquals(listOf(4), carrierBlocks(4, line = 4))
+        assertEquals(listOf(4, 1), carrierBlocks(5, line = 4))
+        assertEquals(listOf(4, 4), carrierBlocks(8, line = 4))
     }
 
     @Test

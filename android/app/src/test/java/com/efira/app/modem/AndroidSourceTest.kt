@@ -86,6 +86,17 @@ class AndroidSourceTest {
     }
 
     @Test
+    fun aCarrierNotMeasuredYetHasNoFillerLevel() {
+        // A Galaxy, an SCell in its first seconds: RSRP −51 with no RSRQ.
+        val scell = lte(CellRole.SECONDARY).copy(rsrp = -51.0, rsrq = null)
+        assertNull(scell.withoutFillerLevel().rsrp)
+        // With its RSRQ, on the serving cell, at another level or on NR it is a measurement.
+        for (cell in listOf(scell.copy(rsrq = -9.0), scell.copy(role = CellRole.PRIMARY), scell.copy(rsrp = -52.0), nr(sinr = null, ta = null).copy(rsrp = -51.0, rsrq = null))) {
+            assertEquals(cell, cell.withoutFillerLevel())
+        }
+    }
+
+    @Test
     fun theServingCellTakesTheSignalStrengthsRssiWhereItHasNone() {
         // Pixel 9: the cell without RSSI, SignalStrength with −71 dBm.
         val filled = listOf(lte(CellRole.PRIMARY), lte(CellRole.NEIGHBOUR)).withServingSignal(null, null, -71.0)
@@ -173,6 +184,46 @@ class AndroidSourceTest {
         assertEquals(NetworkMode.NR_NSA, modeOf(NetworkMode.NR_NSA, lte))
         assertEquals(NetworkMode.NR_SA, modeOf(NetworkMode.NR_SA, lte))
         assertEquals(NetworkMode.LTE, modeOf(NetworkMode.LTE, null))
+    }
+
+    @Test
+    fun aCdmaVoiceLegBesideLteTakesNeitherTheModeNorTheServingPlace() {
+        val cdma = RadioCell(rat = Rat.CDMA, role = CellRole.PRIMARY, rssi = -70.0)
+        val lte = RadioCell(rat = Rat.LTE, role = CellRole.PRIMARY, pci = 429, arfcn = 66986, rsrp = -95.0)
+        val cdmaNeighbour = RadioCell(rat = Rat.CDMA, role = CellRole.NEIGHBOUR, rssi = -80.0)
+        // Android registers LTE: the 1x leg goes, by any level, and the SIM stays on LTE.
+        val (onLte, lteMode) = servingOf(listOf(cdma, lte, cdmaNeighbour), NetworkMode.LTE)
+        assertEquals(lte, onLte.first())
+        assertEquals(NetworkMode.LTE, lteMode)
+        assertEquals(listOf(lte, cdmaNeighbour), onLte)
+        // No type from Android: the LTE cell still serves.
+        val (untold, untoldMode) = servingOf(listOf(cdma, lte), NetworkMode.NONE)
+        assertEquals(listOf(lte), untold)
+        assertEquals(NetworkMode.LTE, untoldMode)
+        // On CDMA, or with nothing else registered, the CDMA cell serves.
+        assertEquals(NetworkMode.CDMA, servingOf(listOf(cdma), NetworkMode.CDMA).second)
+        assertEquals(cdma, servingOf(listOf(cdma, lte), NetworkMode.CDMA).first.first())
+        assertEquals(cdma to NetworkMode.CDMA, servingOf(listOf(cdma), NetworkMode.NONE).let { it.first.single() to it.second })
+        // Registered on LTE with the CDMA cell alone listed: no serving cell rather than a wrong one.
+        val (alone, aloneMode) = servingOf(listOf(cdma), NetworkMode.LTE)
+        assertTrue(alone.isEmpty())
+        assertEquals(NetworkMode.LTE, aloneMode)
+        // A CDMA cell does not override the told type.
+        assertEquals(NetworkMode.LTE, modeOf(NetworkMode.LTE, cdma))
+    }
+
+    @Test
+    fun androidsEvdoSnrLevelIsNoSinr() {
+        // getEvdoSnr is a level 0–8, not dB: the 1xEV cell keeps its RSSI and Ec/Io but no SINR.
+        val signal = cz.mroczis.netmonster.core.model.signal.SignalCdma(null, null, -75, -4.5, 7)
+        val cell = cz.mroczis.netmonster.core.model.cell.CellCdma(
+            null, 4132, 64, 12345, null, null, signal, cz.mroczis.netmonster.core.model.connection.PrimaryConnection(), 1, null,
+        )
+        val read = toRadioCell(cell)!!
+        assertEquals(Rat.EVDO, read.rat)
+        assertEquals(-75.0, read.rssi!!, 1e-9)
+        assertEquals(-4.5, read.rsrq!!, 1e-9)
+        assertNull(read.sinr)
     }
 
     @Test

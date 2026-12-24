@@ -78,6 +78,18 @@ int main(void) {
     data[4] = 1; data[18] = 4; put32(18 + 20, 999);
     expect("LTE PDCP DL v49", 0xB0A4, 18 + 84, 1, (const struct bearer[]){ { LAYER_LTE_PDCP_DL, 4, 999 } });
 
+    /* 0.2 (X50): nineteen places, one bearer counted; the others hold what was there before. */
+    fresh(0xB842, 0x00002);
+    data[4] = 1; data[18] = 3; put32(18 + 20, 555); data[102] = 4; put32(102 + 20, 77);
+    const struct bearer first[] = { { LAYER_NR_PDCP_DL, 3, 555 } };
+    expect("NR PDCP DL 0.2 (X50)", 0xB842, 18 + 19 * 84, 1, first);
+    expect("NR PDCP DL 0.2, too short for its places", 0xB842, 18 * 84, 0, NULL);
+    fresh(0xB84D, 0x00003);
+    data[4] = 1; data[84] = 6; put32(84 + 94, 4321); data[84 + 18 * 100] = 9; put32(84 + 18 * 100 + 94, 8);
+    expect("NR RLC DL 0.3 (X50)", 0xB84D, 84 + 19 * 100, 1, (const struct bearer[]){ { LAYER_NR_RLC_DL, 6, 4321 } });
+    data[4] = 3; data[184] = 6; put32(184 + 94, 5000); data[284] = 2; put32(284 + 94, 11);
+    expect("NR RLC DL 0.3, a bearer's counter read twice", 0xB84D, 84 + 19 * 100, 2, (const struct bearer[]){ { LAYER_NR_RLC_DL, 6, 5000 }, { LAYER_NR_RLC_DL, 2, 11 } });
+
     fresh(0xB842, 0x00006);
     data[4] = 1; data[18] = 2; put32(18 + 18, 11012);
     expect("NR PDCP DL 0.6 (X52)", 0xB842, 140, 1, (const struct bearer[]){ { LAYER_NR_PDCP_DL, 2, 11012 } });
@@ -150,9 +162,13 @@ int main(void) {
     put32(76 + 40, 31);
     expect("NR PDCP UL 4.0", 0xB860, 76 + 112, 1, (const struct bearer[]){ { LAYER_NR_PDCP_UL, 4, 31 } });
 
-    /* 3.18 has records of varying length: not read. */
-    fresh(0xB860, 0x30012); data[5] = 1;
-    expect("NR PDCP UL 3.18", 0xB860, 76 + 248, 0, NULL);
+    /* 3.18 and 5.3 are fixed 248-byte records with the counter at offset 120. */
+    fresh(0xB860, 0x30012);
+    data[5] = 1; data[77] = 0x01; put32(76 + 120, 4242);
+    expect("NR PDCP UL 3.18", 0xB860, 76 + 248, 1, (const struct bearer[]){ { LAYER_NR_PDCP_UL, 4, 4242 } });
+    fresh(0xB860, 0x50003);
+    data[5] = 1; data[77] = 0x02; put32(76 + 120, 9001);
+    expect("NR PDCP UL 5.3", 0xB860, 76 + 248, 1, (const struct bearer[]){ { LAYER_NR_PDCP_UL, 8, 9001 } });
 
     /* A bearer listed twice in one log counts once, with the sum. */
     fresh(0xB84D, 0x00004);
@@ -171,6 +187,11 @@ int main(void) {
     expect("NR RLC DL 0.2", 0xB84D, 1740, 0, NULL);
     fresh(0xB842, 0x70000); data[4] = 1;
     expect("NR PDCP DL of a version to come", 0xB842, 18 + 150, 0, NULL);
+
+    /* LTE PDCP UL (0xB0B4) has no line: its rate is not taken. */
+    fresh(0xB0B4, 57);
+    data[5] = 1; data[12 + 4] = 3; put32(12 + 16, 1200);
+    expect("LTE PDCP UL v57", 0xB0B4, 12 + 100, 0, NULL);
 
     printf(failed ? "%d failed\n" : "all passed\n", failed);
     return failed ? 1 : 0;

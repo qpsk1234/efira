@@ -1,6 +1,14 @@
 package com.efira.app.ui.modem
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +36,11 @@ import com.efira.app.modem.RtpStream
 import com.efira.app.modem.SpeechCodecs
 import com.efira.app.modem.VolteCall
 import com.efira.app.modem.callTechnology
+import com.efira.app.modem.payloadSize
 import com.efira.app.modem.qc.RadioTick
 import com.efira.app.modem.rohcRate
 import com.efira.app.modem.speechBySize
+import com.efira.app.modem.withEvsBand
 import com.efira.app.ui.settings.Card
 import com.efira.app.ui.theme.AppType
 import com.efira.app.ui.theme.appColors
@@ -42,36 +52,59 @@ import kotlin.math.roundToInt
 @Composable
 internal fun RachPage(
     accesses: List<RachAccess>, call: VolteCall? = null, rtpDown: RtpStream? = null, rtpUp: RtpStream? = null, nr: Boolean = false, speech: SpeechCodecs? = null,
-    link: CallLink? = null, registered: ImsVoice? = null,
+    link: CallLink? = null, registered: ImsVoice? = null, lteRrcState: String? = null,
 ) {
     val talking = call != null || rtpDown != null || rtpUp != null
     if (talking) VolteSection(call, rtpDown, rtpUp, speech, link, nr, registered)
-    PageHeading("LTE RACH Analysis", under = talking)
     val access = accesses.lastOrNull()
+    val last = access?.last
+    val rachTitle = when {
+        last?.nbiot == true -> "NB-IoT RACH Analysis"
+        last?.catM1 == true -> "LTE-M RACH Analysis"
+        else -> "LTE RACH Analysis"
+    }
+    PageHeading(rachTitle, under = talking)
     if (access == null) {
+        if (lteRrcState != null) Card { Facts("RRC State", lteRrcState, null, null) }
         Hint(stringResource(R.string.modem_rach_none))
         return
     }
     val colors = appColors
-    val last = access.last
+    val hasCe = last?.ceLevel != null || last?.repetitions != null || last?.msg3Repetitions != null
     Card {
-        Spacer(Modifier.height(4.dp))
-        Facts("RRC State", access.reason?.rrcState, null, null)
-        Facts("Reason", access.reason?.label, null, null)
-        // The temporary C-RNTI, which the UE keeps on success.
-        Facts("C-RNTI", last?.temporaryRnti?.let { "H:%04X".format(it) }, "RA-RNTI", last?.raRnti?.let { "H:%X".format(it) })
-        Facts("Initial Tx Power", access.attempts.firstOrNull()?.txPower?.let(::dbm), "Current Tx Power", last?.actualTxPower?.let(::dbm))
-        Facts("Max Preambles", access.config?.maxPreambles?.toString(), "Preamble Step", access.config?.rampingStep?.let { "$it dB" })
-        Facts("Retry Counter", access.tries?.toString(), "Access Delay", last?.accessDelayMs?.let { "$it ms" })
-        Facts("Type", access.contention?.let { if (it) "Contention Based" else "Contention Free" }, null, null)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
-            val result = access.result
-            Cell("Result", null, 1f) {
-                if (result == null) Dash() else Text(result.label, style = TableNumber, color = resultColor(result), maxLines = 1)
+        Column(Modifier.animateContentSize(tween(200))) {
+            Spacer(Modifier.height(4.dp))
+            Facts("RRC State", lteRrcState ?: access.reason?.rrcState, null, null)
+            Facts("Reason", access.reason?.label, null, null)
+            // The temporary C-RNTI, which the UE keeps on success.
+            Facts("C-RNTI", last?.temporaryRnti?.let { "H:%04X".format(it) }, "RA-RNTI", last?.raRnti?.let { "H:%X".format(it) })
+            Facts("Initial Tx Power", access.attempts.firstOrNull()?.txPower?.let(::dbm), "Current Tx Power", last?.actualTxPower?.let(::dbm))
+            AnimatedVisibility(
+                visible = hasCe,
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(180)),
+            ) {
+                Column {
+                    val ceLabel = if (last?.nbiot == true) "Coverage Level" else "CE Level"
+                    val ceValue = last?.ceLevel?.let { if (last.nbiot) "ECL $it" else "CE $it" }
+                    Facts(ceLabel, ceValue, "PRACH Repetitions", last?.repetitions?.let { "×$it" })
+                    if (last?.msg3Repetitions != null) {
+                        Facts("Msg3 Repetitions", "×${last.msg3Repetitions}", null, null)
+                    }
+                }
             }
+            Facts("Max Preambles", access.config?.maxPreambles?.toString(), "Preamble Step", access.config?.rampingStep?.let { "$it dB" })
+            Facts("Retry Counter", access.tries?.toString(), "Access Delay", last?.accessDelayMs?.let { "$it ms" })
+            Facts("Type", access.contention?.let { if (it) "Contention Based" else "Contention Free" }, null, null)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
+                val result = access.result
+                Cell("Result", null, 1f) {
+                    if (result == null) Dash() else Text(result.label, style = TableNumber, color = resultColor(result), maxLines = 1)
+                }
+            }
+            Facts("Contention Resolution Timer", access.config?.contentionTimerMs?.let { "$it ms" }, null, null)
+            Spacer(Modifier.height(4.dp))
         }
-        Facts("Contention Resolution Timer", access.config?.contentionTimerMs?.let { "$it ms" }, null, null)
-        Spacer(Modifier.height(4.dp))
     }
 
     if (last != null) {
@@ -81,12 +114,19 @@ internal fun RachPage(
             for (earlier in access.attempts.dropLast(1)) {
                 Text(
                     listOfNotNull(
-                        "Try ${earlier.counter ?: "?"}", earlier.preamble?.let { "preamble $it" }, earlier.actualTxPower?.let(::dbm), earlier.result?.label,
+                        "Try ${earlier.counter ?: "?"}", earlier.preamble?.let { if (earlier.nbiot) "SC $it" else "preamble $it" }, earlier.actualTxPower?.let(::dbm), earlier.result?.label,
                     ).joinToString(" · "),
                     style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
                 )
             }
-            Message("Msg1", last.sent, null, listOfNotNull(last.preamble?.let { "Preamble $it" }, last.actualTxPower?.let(::dbm), last.raRnti?.let { "RA-RNTI $it" }))
+            val msg1Parts = listOfNotNull(
+                last.preamble?.let { if (last.nbiot) "SC $it" else "Preamble $it" },
+                last.ceLevel?.let { if (last.nbiot) "ECL $it" else "CE $it" },
+                last.repetitions?.let { "Rep ×$it" },
+                last.actualTxPower?.let(::dbm),
+                last.raRnti?.let { "RA-RNTI $it" },
+            )
+            Message("Msg1", last.sent, null, msg1Parts)
             Message(
                 "Msg2", last.answered, last.sent,
                 listOfNotNull(
@@ -95,11 +135,16 @@ internal fun RachPage(
                 ),
             )
             val msg3 = listOfNotNull(
-                last.rbCount?.let { count -> "$count RB" + (last.rbStart?.let { " @ $it" } ?: "") }, last.mcs?.let { "MCS $it" },
+                last.rbCount?.let { count ->
+                    if (last.nbiot) "$count tones" + (last.rbStart?.let { " @ SC $it" } ?: "")
+                    else "$count RB" + (last.rbStart?.let { " @ $it" } ?: "")
+                },
+                last.mcs?.let { "MCS $it" },
+                last.msg3Repetitions?.let { "Rep ×$it" },
                 last.grantBytes?.let { "$it B" }, last.grant?.let { "TPC ${signed(it.tpcDb)}" },
             )
             val msg4 = listOfNotNull(last.contentionPassed?.let { if (it) "Contention resolved" else "Contention lost" })
-            // Shannon logs the attempt as a whole, without Msg3 and Msg4.
+            // Shannon has no times of the messages; Msg3 is what the response granted, Msg4 the contention's outcome.
             if (last.scheduled != null || msg3.isNotEmpty()) Message("Msg3", last.scheduled, last.answered, msg3)
             if (last.resolved != null || msg4.isNotEmpty()) Message("Msg4", last.resolved, last.scheduled, msg4)
             access.totalMs?.let {
@@ -115,7 +160,7 @@ internal fun RachPage(
             CardTitle("PRACH Configuration")
             Facts("Target Power", dbm(config.targetPower), "Path Loss", access.pathLoss?.let { "$it dB" }, "P-Max", config.maxPower?.let(::dbm))
             Facts("Preambles", "${config.preambles} (A ${config.groupASize})", "Config Index", config.prachConfigIndex?.toString(), "Freq Offset", config.frequencyOffset?.toString())
-            // Shannon logs only the MAC settings.
+            // Shannon logs only the MAC settings; these come from SIB2 there.
             if (config.rootSequence != null || config.zeroCorrelationZone != null || config.highSpeed != null) {
                 Facts("Root Sequence", config.rootSequence?.toString(), "Zero Corr. Zone", config.zeroCorrelationZone?.toString(), "High Speed", config.highSpeed?.let { if (it) "Yes" else "No" })
             }
@@ -328,6 +373,26 @@ private fun signed(value: Int): String = (if (value > 0) "+$value" else value.to
 private fun clock(at: Long): String = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(at))
 
 /**
+ * An IMS call as a source without its SIP and RTP tells of it (no root): all [ModemPage.RACH] has there, and only during a
+ * call.
+ */
+@Composable
+internal fun CallPage(speech: SpeechCodecs?, link: CallLink?, nr: Boolean, registered: ImsVoice?) {
+    val technology = callTechnology(link?.access, null, registered, nr)
+    PageHeading(callHeading(technology))
+    Card {
+        Spacer(Modifier.height(4.dp))
+        Facts("Technology", technology.label, "Direction".takeIf { link?.outgoing != null }, link?.outgoing?.let { if (it) "Outgoing" else "Incoming" })
+        PartLine()
+        MatrixTitles(listOf("Downlink", "Uplink"))
+        MatrixLine("Codec", 2) { FitPlain((if (it == 0) speech?.down else speech?.up)?.let(::kbpsNamed)) }
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+private fun callHeading(technology: ImsVoice): String = if (technology == ImsVoice.NR) "VoNR Analysis" else "VxLTE Analysis"
+
+/**
  * The call's SIP dialog and its RTP each way over the last second. Latency is half the RTCP round trip ([link]); jitter
  * is RFC 3550, of the received stream; the codec is the modem's ([speech]), else the SDP's for the payload type, its
  * rate from the speech packets' size where the modem gives no rate ([speechBySize]). The technology is
@@ -337,14 +402,14 @@ private fun clock(at: Long): String = SimpleDateFormat("HH:mm:ss", Locale.US).fo
 @Composable
 private fun VolteSection(call: VolteCall?, down: RtpStream?, up: RtpStream?, speech: SpeechCodecs?, link: CallLink?, nr: Boolean, registered: ImsVoice?) {
     val technology = callTechnology(link?.access, call?.access, registered, nr)
-    PageHeading(if (technology == ImsVoice.NR) "VoNR Analysis" else "VxLTE Analysis")
+    PageHeading(callHeading(technology))
     val colors = appColors
     fun codec(stream: RtpStream?): String? {
         val type = stream?.payloadType?.takeIf { it >= 0 } ?: return null
         val sdp = call ?: return "PT $type"
         val encoding = sdp.codecs[type] ?: return "PT $type"
         val sized = stream.speechBytes?.let { speechBySize(encoding, it, type in sdp.headerFull) }
-        return sized?.let(::kbpsNamed) ?: encoding.substringBefore('/')
+        return kbpsNamed(withEvsBand(sized ?: encoding.substringBefore('/'), stream.bandwidthHz))
     }
     Card {
         Spacer(Modifier.height(4.dp))
@@ -361,7 +426,7 @@ private fun VolteSection(call: VolteCall?, down: RtpStream?, up: RtpStream?, spe
             "Latency", link?.latencyMs?.let { "$it ms" }, "State", call?.state?.label,
         )
         Facts(
-            "Jitter", down?.jitterMs?.let { "${trim(it)} ms" }, "Payload", down?.payloadBytes?.takeIf { it > 0 }?.toString(),
+            "Jitter", down?.jitterMs?.let { "${trim(it)} ms" }, "Payload", payloadSize(down, call)?.toString(),
             "Loss Rate", down?.lossPercent?.let { "${trim(it)} %" },
         )
         PartLine()

@@ -168,6 +168,7 @@ internal class AndroidExtras(private val context: Context) {
                 else -> null
             },
             emergencyOnly = emergencyOnly,
+            satellite = infos.mapNotNull(::nonTerrestrial).takeIf { it.isNotEmpty() }?.any { it },
             // Some firmware lists the anchor's whole aggregation there; most only its own band.
             caBands = anchorBands.takeIf { bands -> ownBand != null && bands.size > 1 && ownBand in bands }?.let { listOf(ownBand!!) + (it - ownBand) }.orEmpty(),
             bandwidthsKhz = state?.let { s -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) s.cellBandwidths.filter { it > 0 } else null }.orEmpty(),
@@ -242,6 +243,9 @@ internal class AndroidExtras(private val context: Context) {
      * Cellular data connections by subscription, as visible to any app: purpose (default, IMS…), interface, addresses,
      * DNS, P-CSCF, MTU. The IMS one has "mmtel" when calls go over it.
      */
+    /** Data connections by subscription, for a source that does not read Android itself. Never throws. */
+    fun connections(): Map<Int, List<DataLink>> = runCatching { links() }.getOrDefault(emptyMap())
+
     private fun links(): Map<Int, List<DataLink>> {
         val manager = connectivity ?: return emptyMap()
         val out = HashMap<Int, MutableList<DataLink>>()
@@ -466,6 +470,10 @@ internal fun DataLink.ratNow(dataRat: Int?): String? =
 
 /** Calls a hidden or public getter by name; null when this Android version lacks it. */
 private fun Any.call(name: String): Any? = runCatching { javaClass.getMethod(name).invoke(this) }.getOrNull()
+
+/** A registration's satellite flag: public from Android 15; Android 14 has it hidden, but its text form names it. */
+private fun nonTerrestrial(info: Any): Boolean? = info.call("isNonTerrestrialNetwork") as? Boolean
+    ?: Regex("isNonTerrestrialNetwork ?= ?(true|false)").find(info.toString())?.groupValues?.get(1)?.toBooleanStrict()
 
 /** Reads a boolean field or getter of a hidden class by name, falling back to its toString(). */
 private fun Any.flag(name: String): Boolean? =

@@ -8,6 +8,7 @@
 #                                       piece the field is in (the log, a record of it, a block of a record)
 #                             name=     a plain number: a size or offset in bytes, or as the notes say
 #                             name[4]   four of them in one cell, joined by commas
+#                             name?     (the last columns only) a row may leave it out: "-", or 0 for a number
 #     cols = <code>         the same columns as that log's
 #     fits <size>: <field> ...   a guarantee the decoders rely on, checked by the script: the fields end within
 #                             <size> bytes (a number, or a column of the row); "name+1": and the bit after it
@@ -19,7 +20,10 @@
 #
 # Columns whose meaning is not obvious from the name:
 #   B173   tb_first, tb_size: a record's first transport block and the size of one; rnti: its type (0 and 1 are
-#          the phone's own); mod: bits per symbol
+#          the phone's own); mod: bits per symbol; ce_mode, rep_total, nb_idx: Cat-M1 / eMTC coverage enhancement
+#          mode (0 = A, 1 = B), total DL repetitions (0 for normal LTE), and narrowband index (v17..v20)
+#   B18F   length: the shortest log the fields fit; blocks: the serving cell's downlink width in resource blocks
+#   B197   blocks: the MIB's downlink width in resource blocks; mib: 1 when the MIB was decoded
 #   B184   pcell: where the PCell's block starts; state_plus: added to an SCell's state so that every version
 #          gives 0 absent, 1 configured, 2 activated; s_slot: the SCell's carrier number
 #   B193   rsrp_plus: added to the combined RSRP code where it counts from -140 dBm (the decoder's vote comes
@@ -28,17 +32,25 @@
 #          mu: numerology; bw_mhz: MHz by bandwidth code, 0 = no such code; state: RRC state, state_old: 1 where
 #          its codes are the 0.x ones (7 connected, 4 idle …), else 2 connected, 4 idle …; scg: from 3.0 the count
 #          of NR-DC secondary cell group cells, which follow the master group's in the same layout
-#          ("NR5G NRDC SCG Serving Cell Info")
+#          ("NR5G NRDC SCG Serving Cell Info"). 0.2 and 0.3 (X50) keep eight places for cells, whether filled or not,
+#          without a carrier number, and their width codes leave out 70 MHz (273 blocks at 30 kHz: code 11)
 #   B8D8   trs: 1 when measured on the tracking reference signal; length: the only length allowed, 0 any
 #   B96A   parents …: the outer list of older versions, each entry counting its groups
 #   B8A7   head: a record's header size; size 0: reports of no fixed size, only the first is read
 #   B883   channels: which blocks follow a carrier's header (1 PUSCH, 2 PUCCH, 4 SRS, 8 PRACH, 16 one that cannot
 #          be walked); pucch, srs: the block's fixed part, pucch_item, srs_item: one counted entry of it;
-#          top28: bit i set = MCS table i has indices up to 28, else up to 27; retx: the tx_type of a repeat
+#          top28: bit i set = MCS table i has indices up to 28, else up to 27; retx: the tx_type of a repeat;
+#          prach_item: a PRACH block is counted entries of this size after `prach`, 0: it is `prach` alone; mod_bits: 1
+#          where mod is the bits per symbol less one. In 1.4 and 1.5 (X50) channel 4 is a second PUCCH and 8 the SRS;
+#          1.4 has no modulation (the place 1.5 has it in is always 7)
 #   B887   head: a record's header size; fr2: 1 on mmWave; layers: the layer count minus one; widths: 1 where the
 #          bandwidth code walks TS 38.101's whole list of FR1 widths (5 … 30, 35, 40, 45, 50, 60 … 100), 0 where it
 #          leaves out 35 and 45 MHz. vodafone.de's n78 carrier (217 RBs at 30 kHz, 80 MHz) is code 10 in 3.14 and 12
-#          in 5.0; Telekom.de's (245 RBs, 90 MHz) 13 in 5.0
+#          in 5.0; Telekom.de's (245 RBs, 90 MHz) 13 in 5.0. bwp: the downlink bandwidth part the block came on: 0
+#          initial, 1-4 added by RRC, 7 on a block at the moment of a switch; versions before 3.11 have no such field.
+#          layer_count: 1 where layers is the count itself. 1.11 and 1.17 (X50): a block names its cell by PCI alone, and
+#          its bandwidth code is always 0; layers and mod checked by the block size (144 resource elements a block of 12
+#          symbols, exactly, by the layers, MCS and modulation table)
 #   B97F   layer_size, cell_size: the headers a layer's cells and a cell's beams follow; serving_cell: 255 on a
 #          carrier that serves nothing; rx23, rx01: the serving cell's RSRP on receivers 2, 3 (in the layer) and
 #          0, 1 (in a beam); beam_l2_*: used when the beam's filtered RSRP is 0. From 3.2 a layer's header holds a
@@ -47,45 +59,70 @@
 #          header's first 12 bytes. In 3.3 an entry is a serving-cell receiver: block_rsrp, block_snr (1/128 dB;
 #          0 and 0x8000 below zero: none) and its antenna ("Serving RX[i]", checked on an SM8975);
 #          cell_snr: the cell's SNR next to its RSRP and RSRQ ("Cell Quality SNR"). 3.2–4.0: cells and beams as
-#          in 3.1, 4.0 as 2.9; the block's entries there are unknown, so rx23 is not read
+#          in 3.1, 4.0 as 2.9; the block's entries there are unknown, so rx23 is not read.
+#          1.1 and 1.2 (X50): serving_cell is the place in the layer's list of the cell it serves on, 255: none; cell_ssb:
+#          a cell's serving SSB, 255: none (its beam's RSRP is B975's within 0.4 dB in four logs of five; it is not always
+#          among the beams). A cell has no level of its own there. beam_snr, beam_snr_rx: linear, 65536 = 0 dB (agrees
+#          with the beam's RSRQ within 0.5 dB in the median, five logs)
+#   B891   the CSI report of the X50, which writes no B8A7: records of one size, columns as there
 #   B139   carrier: the uplink carrier's index (0 the PCell, 1 the first SCell with an uplink); dl_carrier, from 122:
 #          the same carrier as the other logs number it (B16D, B16E, B184). They differ when the SCell with an
 #          uplink is not the modem's first: on an X85 (Telekom.de B3 PCell, B32 and B3 SCells, the uplink on the B3)
 #          a PUSCH was carrier 1 here and 2 in B16D and B16E, subframe by subframe
+#   B067   granted, used: bytes the uplink grants of the record's time gave, and those filled with data. Bits count
+#          from the subpacket's body
 #   B16D   ca, ca_size: the flag of a longer record, and by how much (everything after the flag moves as far);
 #          pucch_carrier "-": the first carrier. 53 (X105) is laid out as 52: every log
 #          ends on its last 48-byte record (60 longer), and its PUSCH records give the same RBs, repeat and block
 #          size as the B139 of the same carrier and subframe
+#   B885   DCIs in records of one slot, `first` bytes in; head: a record's header, dcis: how many follow. kinds: where
+#          the record counts by kind start (eight of them: uplink, the phone's downlink, then broadcast and others not
+#          read); 0: one list of `records`, where the DCI format tells the direction. up_raw, down_raw: a flag that the
+#          DCI's raw words (raw_size bytes) stand in it too. The aggregation level is a power of two: its CCE offsets
+#          divide by it in all 229 000 DCIs of two logs (3.20, 3.23). Seen: 2.5, 2.6, 2.12, 2.13, 3.6, 3.9, 3.13, 3.16,
+#          3.20, 3.23, 1.10 and 1.12 (X50: the raw words are always there, counted in up_size and down_size). Other
+#          versions up to 2.4, 2.7 and 2.9 are left out: seen in no log. up_bwp: the uplink part an uplink DCI is for, where
+#          the X50's B883 is no source: on one network it goes between 0 and 1 from grant to grant, with RRC and every DCI at 1
+#   B890   config: the DRX settings, laid out alike in every version (b890 in diag_nr.h); before, state: a record's
+#          DRX state before and after it; ticks: its time, 1/8 ms. Seen: 2.2, 3.4, 3.5, 3.7, 3.10–3.12
 #   B168, B179, B88A, B975   length: the minimum log length
+#   B975   snr: linear, 65536 = 0 dB, the top bit alone: none; in 1.3 and 1.5 (X50), the number its B97F gives for the beam
 #   Versions not yet seen from a modem: B825 3.12 is read as 3.11; B887 5.1, 5.2 as 5.0; B883 5.0, 5.1 and 5.3
 #   as 5.2 (5.3's SRS entry differs inside, same size), 5.4 with a PUSCH block four bytes longer and the
-#   modulation further on; B88A 4.0, 4.1 and 5.0–5.4: 5.0, 5.1 as 3.19, from 5.2 the first message four bytes
-#   later and the answer twelve.
+#   modulation further on; B88A 1.1–2.6, 2.8, 2.10, 3.0–3.4, 3.6, 3.7, 3.9, 3.11, 3.13, 3.15–3.17, 4.0, 4.1 and
+#   5.0–5.4: 5.0, 5.1 as 3.19, from 5.2 the first message four bytes later and the answer twelve; before 2.6 the
+#   log ends four bytes sooner, 3.0 and 3.1 keep the head eight bytes earlier than 2.x. Likewise B168 1 (no carrier, the frame first), B179 2 and 3 (16-bit EARFCN; 2
+#   without the RRC index: PCell only), B197 1 (16-bit EARFCN) and 3, B823 3.4 (a byte added before the
+#   PCI), B884 3.0 and 3.2 (eight more bytes before the record count), 3.1, 3.4, 4.0, B975 1.1–1.5, B8D8 5.0 (six
+#   receivers), B8DD 0.6 and 2.6 (four 32-bit SNRs, then the ARFCN). And B126 21 (as 22), 24–28 (as 23, with the
+#   carrier; Cat-M1 repetition fields after it), 101, 102, 121 and 141–143: these single-record versions differ in
+#   the receive antennas' width and in the fields after the carrier.
 
 log B173  LTE PDSCH Stat Indication
-  cols records first= size= tb_first= tb_size= layers blocks carrier pass rnti bytes mcs rbs mod
+  cols records first= size= tb_first= tb_size= layers blocks carrier pass rnti bytes mcs rbs mod ce_mode rep_total nb_idx
   fits size: layers blocks carrier
-  fits tb_size: pass rnti+1 bytes mcs rbs mod
-  5   8:8  4  20  6   6   24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  -
-  6   8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  48:8
-  16  8:8  4  20  6   6   24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  -
-  17  8:8  4  32  6   12  24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  -
-  18  8:8  4  36  8   12  40:8  48:8  56:3  7:1  8:4  16:14  32:8  40:8  -
-  19  8:8  4  36  8   12  40:8  48:8  56:3  7:1  8:4  16:14  32:8  40:8  -
-  24  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8
-  25  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8
-  32  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8
-  33  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8
-  34  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8
-  35  8:8  4  32  12  8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8
-  36  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8
-  37  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8
-  38  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8
-  39  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8
-  40  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8
-  48  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8
-  49  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8
-  50  8:8  4  40  12  12  16:8  24:8  32:3  7:1  8:4  32:16  48:8  56:8  64:8
+  fits tb_size: pass rnti+1 bytes mcs rbs mod ce_mode rep_total nb_idx
+  5   8:8  4  20  6   6   24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  -     -     -      -
+  6   8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  48:8  -     -      -
+  16  8:8  4  20  6   6   24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  -     -     -      -
+  17  8:8  4  32  6   12  24:8  32:8  40:3  7:1  8:4  16:14  32:8  40:8  -     48:1  64:12  80:8
+  18  8:8  4  36  8   12  40:8  48:8  56:3  7:1  8:4  16:14  32:8  40:8  -     48:1  64:12  80:8
+  19  8:8  4  36  8   12  40:8  48:8  56:3  7:1  8:4  16:14  32:8  40:8  -     48:1  64:12  80:8
+  20  8:8  4  44  8   16  40:8  48:8  56:3  7:1  8:4  16:14  32:8  40:8  -     48:1  64:12  80:8
+  24  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8  -     -      -
+  25  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8  -     -      -
+  32  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8  -     -      -
+  33  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8  -     -      -
+  34  8:8  4  24  6   8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8  -     -      -
+  35  8:8  4  32  12  8   24:8  32:8  40:3  7:1  8:4  16:16  32:8  40:8  48:8  -     -      -
+  36  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
+  37  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
+  38  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
+  39  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
+  40  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
+  48  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
+  49  8:8  4  40  12  12  24:8  32:8  40:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
+  50  8:8  4  40  12  12  16:8  24:8  32:3  7:1  8:4  32:16  48:8  56:8  64:8  -     -      -
 
 log B139  LTE LL1 PUSCH Tx Report
   cols records first= size= carrier bytes dropped rbs mod dl_carrier
@@ -122,18 +159,38 @@ log B139  LTE LL1 PUSCH Tx Report
   162  17:5  8  100  16:2  64:16  369:1  47:7  290:3  54:3
   163  17:5  8  100  16:2  64:16  369:1  47:7  290:3  54:3
 
+log B067  LTE MAC UL Tx Statistics, subpacket 0x0B by its own version
+  cols granted used
+  2   48:32   80:32
+  3   80:32   112:32
+  4   80:32   112:32
+  5   112:32  144:32
+
 log B126  LTE PDSCH Demapper Configuration
   cols carrier records first= size= rnti tx rx rank scheme
-  fits size: rnti tx rx rank scheme
-  fits 8: carrier records
-  1    -    -     0  52  48:4   56:2  58:1  62:2  59:3
-  2    -    -     0  56  48:4   56:2  58:1  62:2  59:3
-  22   -    -     0  52  48:4   56:2  58:1  62:2  59:3
-  23   -    -     0  52  48:4   56:2  58:1  62:2  328:4
-  103  -    -     0  56  48:4   56:2  58:2  62:2  328:4
-  122  -    -     0  60  48:4   54:2  56:2  60:2  326:4
-  123  -    -     0  60  48:4   54:2  56:2  60:2  326:4
-  124  -    -     0  60  48:4   54:2  56:2  60:2  326:4
+  fits size: carrier rnti tx rx rank scheme
+  fits 8: records
+  1    -      -     0  52  48:4   56:2  58:1  62:2  59:3
+  2    -      -     0  56  48:4   56:2  58:1  62:2  59:3
+  21   -      -     0  52  48:4   56:2  58:1  62:2  59:3
+  22   -      -     0  52  48:4   56:2  58:1  62:2  59:3
+  23   -      -     0  52  48:4   56:2  58:1  62:2  328:4
+  24   409:4  -     0  56  48:4   56:2  58:1  62:2  328:4
+  25 = 24
+  26 = 24
+  27 = 24
+  28 = 24
+  101  409:4  -     0  52  48:4   56:2  58:2  62:2  328:4
+  102  409:4  -     0  56  48:4   56:2  58:1  62:2  328:4
+  103  409:4  -     0  56  48:4   56:2  58:2  62:2  328:4
+  104 = 103
+  121  406:4  -     0  56  48:4   54:2  56:2  60:2  326:4
+  122  406:4  -     0  60  48:4   54:2  56:2  60:2  326:4
+  123  406:4  -     0  60  48:4   54:2  56:2  60:2  326:4
+  124  406:4  -     0  60  48:4   54:2  56:2  60:2  326:4
+  141 = 124
+  142 = 124
+  143 = 124
   144  8:4  12:8  8  56  23:4   27:2  29:2  50:2  60:4
   161  8:4  12:8  8  52  23:4   27:2  29:2  48:2  58:4
   162  8:4  12:8  8  44  14:4   18:2  20:2  32:2  42:4
@@ -196,12 +253,50 @@ log B193  LTE ML1 Serving Cell Meas Response, subpacket 0x19 by its own version
   64  0:32  32:3   8   144  640  0  64:9  76:3  79:1  0:16  332:12  448:10  202:12,236:12,268:12,320:12  384:10,404:10,426:10,436:10  832:10,842:10,864:10,874:10
   65  0:32  32:3   8   144  640  0  64:9  76:3  79:1  0:16  332:12  448:10  202:12,236:12,268:12,320:12  384:10,404:10,426:10,436:10  832:10,842:10,864:10,874:10
   66  0:32  32:3   8   144  640  0  64:9  76:3  79:1  0:16  332:12  448:10  202:12,236:12,268:12,320:12  384:10,404:10,426:10,436:10  832:10,842:10,864:10,874:10
+  67 = 66
   68  0:32  32:3   8   144  0    0  64:9  76:3  79:1  -     332:12  448:10  202:12,236:12,268:12,320:12  384:10,404:10,426:10,436:10  832:10,842:10,864:10,874:10
+  69 = 66
+
+log B18F  LTE ML1 AdvRx IC Cell List
+  cols length= carrier earfcn pci blocks
+  fits length: carrier earfcn pci blocks
+  48  32  8:8  128:32  224:16  240:16
+  40 = 48
+  54  24  8:8  32:32   160:16  176:16
+  57 = 54
+
+log B197  LTE ML1 Serving Cell Information
+  cols length= blocks earfcn pci mib
+  fits length: blocks earfcn pci mib
+  1   8   8:8  32:16  48:9  57:1
+  2   10  8:8  32:32  64:9  73:1
+  3 = 2
+
+log B192  LTE ML1 Idle Neighbor Cell Meas Response, subpacket 0x1B by its own version
+  cols earfcn cells first= size= pci rsrp rsrq
+  fits size: pci rsrp rsrq
+  2   0:16  16:5  4  52  0:9  96:12  170:10
+  3 = 2
+  4   0:32  32:5  8  52  0:9  96:12  170:10
+  56 = 4
+  57 = 4
+  58  0:32  32:5  8  56  0:9  96:12  170:10
+
+log B195  LTE ML1 Connected Neighbor Meas Response, subpacket 0x1F by its own version
+  cols = B192
+  24  0:32  32:5  8  52  0:9  96:12  170:10
+  4 = 24
+  40 = 24
+  56 = 24
+  57 = 24
+  58  0:32  32:5  8  56  0:9  96:12  170:10
 
 log B825  NR5G RRC Configuration Info
   cols lists= skip[2] skip_size[2]= cells size= cc pci dl_arfcn ssb_arfcn band bw mu max_layers bw_mhz[18]= state state_old= scg
   fits size: cc pci dl_arfcn ssb_arfcn band bw mu max_layers
   0.8   61  464:8,-      4,0  472:8  18  0:8  8:16  24:32  -      88:16   112:8  -      128:8  5,10,15,20,25,30,40,50,60,70,80,90,100,200,400,0,0,0  32:8  1  -
+  0.7 = 0.8
+  0.9 = 0.8
   0.10  61  464:8,-      4,0  472:8  22  0:8  8:16  24:32  88:32  120:16  144:8  -      160:8  5,10,15,20,25,30,40,50,60,70,80,90,100,200,400,0,0,0  32:8  1  -
   2.0   61  464:8,-      4,0  472:8  22  0:8  8:16  24:32  88:32  120:16  144:8  -      160:8  5,10,15,20,25,30,40,50,60,70,80,90,100,200,400,0,0,0  32:8  0  -
   3.0   63  464:8,472:8  4,4  480:8  22  0:8  8:16  24:32  88:32  120:16  144:8  -      160:8  5,10,15,20,25,30,40,50,60,70,80,90,100,200,400,0,0,0  32:8  0  488:8
@@ -217,38 +312,132 @@ log B825  NR5G RRC Configuration Info
   3.10  72  536:8,544:8  4,4  552:8  29  0:8  8:16  24:32  88:32  120:16  144:8  160:8  168:8  5,10,15,20,25,30,35,40,45,50,60,70,80,90,100,200,400,0  96:8  0  560:8
   3.11  72  536:8,544:8  4,4  552:8  30  0:8  8:16  24:32  88:32  120:16  144:8  160:8  168:8  5,10,15,20,25,30,35,40,45,50,60,70,80,90,100,200,400,0  96:8  0  560:8
   3.12 = 3.11
+  0.3   33  -,-          0,0  256:8  15  -    0:16  16:32  -      80:16   104:8  -      -      5,10,15,20,25,30,40,50,60,80,90,100,200,400,0,0,0,0  32:8  1  -
+  0.2 = 0.3
 
 log B823  NR5G RRC Serving Cell Info
-  cols pci dl_arfcn band
-  0.1  32:16  48:32   -
-  0.2  32:16  48:32   -
-  0.3  32:16  48:32   256:16
-  0.4  32:16  48:32   288:16
-  3.0  32:16  112:32  352:16
-  3.1  48:16  128:32  368:16
-  3.2  56:16  136:32  376:16
-  3.3  56:16  136:32  376:16
+  cols pci dl_arfcn band       mhz
+  0.1  32:16  48:32   -        -
+  0.2  32:16  48:32   -        -
+  0.3  32:16  48:32   256:16   112:16
+  0.4  32:16  48:32   288:16   112:16
+  3.0  32:16  112:32  352:16   176:16
+  3.1  48:16  128:32  368:16   -
+  3.2  56:16  136:32  376:16   200:16
+  3.3  56:16  136:32  376:16   200:16
+  3.4  64:16  144:32  384:16   -
 
 log B975  NR5G ML1 Serving Cell Beam Management
-  cols length= pci carrier rsrp rsrq
-  fits length: pci carrier rsrp rsrq
+  cols length= pci carrier rsrp rsrq snr?
+  fits length: pci carrier rsrp rsrq snr
+  1.2  28  32:10  42:3  160:32  192:32
   2.1  24  32:10  42:3  96:32  128:32
   2.3  24  46:10  56:3  96:32  160:32
+  1.1 = 2.1
+  1.3  28  32:10  42:3  96:32  128:32  192:32
+  1.5 = 1.3
+
+log B885  NR5G MAC DCI Info
+  cols records first= kinds= head= dcis carrier rnti up_format up_level up_raw up_size= down_format down_level down_raw down_size= raw_size= up_bwp?
+  fits head: dcis
+  fits up_size: carrier rnti up_format up_level up_raw up_bwp
+  fits down_size: carrier rnti down_format down_level down_raw
+  2.5   120:8  16  0  8  32:8  0:3  3:4  7:3  10:3  13:1  20  7:3  10:3  13:1  12  12
+  2.6 = 2.5
+  2.12  120:8  16  0  8  32:8  0:3  3:4  7:3  10:3  13:1  20  7:3  10:3  13:1  16  12
+  2.8 = 2.12
+  2.10 = 2.12
+  2.11 = 2.12
+  2.13 = 2.12
+  2.14 = 2.12
+  3.2   -      16  8  4  26:6  0:4  4:4  8:3  11:3  14:1  20  8:3  11:3  -     24  16
+  3.3   -      16  8  4  26:6  0:4  4:4  8:3  11:3  14:1  20  8:3  11:3  -     28  16
+  3.6   -      16  8  4  26:6  0:4  4:4  8:3  11:3  14:1  20  8:4  12:3  -     28  16
+  3.4 = 3.6
+  3.5 = 3.6
+  3.7 = 3.6
+  3.8 = 3.6
+  3.9 = 3.6
+  3.10 = 3.6
+  3.11 = 3.6
+  3.12 = 3.6
+  3.13 = 3.6
+  3.14 = 3.6
+  3.15 = 3.6
+  3.16 = 3.6
+  4.0 = 3.6
+  3.20  -      16  8  4  26:6  0:4  4:4  8:3  11:3  14:1  24  8:4  12:3  -     32  20
+  3.17 = 3.20
+  3.18 = 3.20
+  3.19 = 3.20
+  3.21 = 3.20
+  3.22 = 3.20
+  3.23 = 3.20
+  4.1   -      16  8  4  26:6  0:4  4:4  8:4  12:3  15:1  20  8:4  12:3  -     28  16
+  6.0 = 4.1
+  6.1 = 4.1
+  1.10  120:8  16  0  8  32:8  104:3  110:3  107:3  114:3  -  36  107:3  114:3  -  36  0  166:2
+  1.12  120:8  24  0  8  32:8  104:3  110:3  107:3  114:3  -  36  107:3  114:3  -  36  0  166:2
+  4.2   -      16  8  4  26:6  0:4  4:4  8:4  12:3  15:1  24  8:4  12:3  -     28  16
+  4.3 = 4.2
+  4.4 = 4.2
+  4.5 = 4.2
+  4.6   -      16  8  4  26:6  0:4  4:4  8:4  12:3  15:1  24  8:4  12:3  -     32  20
+  4.7 = 4.6
+  5.0 = 4.6
+  5.1 = 4.6
+  5.2 = 4.6
+  5.3 = 4.6
+  5.4 = 4.6
+  5.5 = 4.6
+  5.6 = 4.6
+  5.7 = 4.6
+  5.8 = 4.6
+  6.3 = 4.6
+  6.2   -      16  8  4  26:6  0:4  4:4  8:4  12:3  15:1  24  8:4  12:3  -     32  16
+
+log B890  NR5G MAC CDRX Events Info
+  cols records config= first= size= before state ticks
+  fits size: before state ticks
+  2.2   120:8  16  40  24  20:3  23:3  32:32
+  2.1 = 2.2
+  3.0   56:8   8   32  24  20:3  23:3  32:32
+  3.1   56:8   8   36  24  20:3  23:3  32:32
+  3.2 = 3.1
+  3.3 = 3.1
+  3.4   56:8   8   36  28  20:4  24:4  64:32
+  3.5 = 3.4
+  3.6 = 3.4
+  3.7 = 3.4
+  3.8 = 3.4
+  3.9 = 3.4
+  3.10 = 3.4
+  3.11 = 3.4
+  3.12 = 3.4
+  4.0 = 3.4
+  4.1 = 3.4
+  5.0 = 3.4
+  6.0 = 3.4
 
 log B8D8  NR5G LL1 FW Serving SNR
-  cols carrier trs snr[4] pci arfcn length=
-  2.0  58:6  -     64:32,96:32,128:32,160:32   -  -  0
-  2.1  58:6  64:1  96:32,128:32,160:32,192:32  -  -  0
-  2.2  58:6  64:1  96:32,128:32,160:32,192:32  -  -  0
-  2.3  58:6  64:1  96:32,128:32,160:32,192:32  -  -  0
-  3.0  58:6  -     64:32,96:32,128:32,160:32   -  -  0
-  3.1  58:6  64:1  96:32,128:32,160:32,192:32  -  -  0
-  3.2  58:6  64:1  96:32,128:32,160:32,192:32  -  -  0
+  cols carrier trs snr[6] pci arfcn length=
+  2.0  58:6  -     64:32,96:32,128:32,160:32,-,-      -  -  0
+  2.1  58:6  64:1  96:32,128:32,160:32,192:32,-,-     -  -  0
+  2.2  58:6  64:1  96:32,128:32,160:32,192:32,-,-     -  -  0
+  2.3  58:6  64:1  96:32,128:32,160:32,192:32,-,-     -  -  0
+  3.0  58:6  -     64:32,96:32,128:32,160:32,-,-      -  -  0
+  3.1  58:6  64:1  96:32,128:32,160:32,192:32,-,-     -  -  0
+  3.2  58:6  64:1  96:32,128:32,160:32,192:32,-,-     -  -  0
+  5.0  58:6  64:1  96:32,128:32,160:32,192:32,224:32,256:32  -  -  44
 
 log B8DD  NR5G LL1 serving SNR of the X65
   cols = B8D8
-  0.7   -     56:1  608:32,640:32,672:32,704:32  46:10  736:32  544
-  3.11  64:3  32:1  640:32,736:32,832:32,928:32  -      -       644
+  0.6   -     56:1  224:32,256:32,288:32,320:32,-,-  46:10  352:32  0
+  0.7   -     56:1  608:32,640:32,672:32,704:32,-,-  46:10  736:32  544
+  2.6   -     56:1  640:32,672:32,704:32,736:32,-,-  46:10  768:32  0
+  2.8   64:6  56:1  640:32,704:32,768:32,832:32,-,-  46:10  864:32  552
+  3.6   64:6  56:1  640:32,736:32,832:32,928:32,-,-  46:10  1024:32  588
+  3.11  64:3  32:1  640:32,736:32,832:32,928:32,-,-  -      -       644
 
 log B96A  NR5G ML1 beam measurements of the X65
   cols pci parents parents_first= parent_size= parent_groups groups_first= group_size= arfcn beams beam_size= beam_pci rsrp[2] snr[2]
@@ -260,6 +449,12 @@ log B96A  NR5G ML1 beam measurements of the X65
   2.13  -       128:3  24  24  182:3  48  8  0:32  36:6  32  16:10  64:16,80:16  96:16,112:16
   2.14  141:10  -      0   0   -      48  8  0:32  36:4  36  -      64:16,80:16  96:16,112:16
   2.15  141:10  -      0   0   -      48  8  0:32  36:4  36  -      64:16,80:16  96:16,112:16
+
+log B891  NR5G MAC CSF Report
+  cols records first= size= carrier quantity ri cqi
+  fits size: carrier quantity ri cqi
+  1.1   120:8  16  52  32:3  97:8  128:2  160:4
+  1.3 = 1.1
 
 log B8A7  NR5G MAC CSF Report
   cols records first= reports head= size= carrier quantity ri cqi
@@ -275,60 +470,118 @@ log B8A7  NR5G MAC CSF Report
   3.5  56:8   8   32:32  16  60  4:4  16:8  67:2  69:4
   3.6  56:8   8   32:32  16  60  4:4  16:8  67:2  69:4
   3.7  56:8   8   32:32  16  60  4:4  16:8  67:2  69:4
+  4.0 = 3.7
+  4.1 = 3.7
+  5.0 = 3.7
+  5.1 = 3.7
+  5.2 = 3.7
+  5.3 = 3.7
 
 log B883  NR5G MAC UL Physical Channel Schedule Report
-  cols records first= carriers head= carrier_head= carrier channels pusch= pucch= pucch_item= srs= srs_item= prach= bytes mcs mcs_table top28= tx_mode rbs mod ports[2] tx_type retx=
+  cols records first= carriers head= carrier_head= carrier channels pusch= pucch= pucch_item= srs= srs_item= prach= bytes mcs mcs_table top28= tx_mode rbs mod ports[2] tx_type retx= bwp prach_item=? mod_bits=?
   fits head: carriers
   fits carrier_head: carrier channels
-  fits pusch: mcs mcs_table tx_mode rbs mod ports tx_type
-  2.11  120:8  16  32:8  8  4   0:3  7:5   40  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  237:3  220:4,224:4  72:2  1
-  3.15  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:5   3
-  3.17  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:5   3
-  3.20  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  3.21  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  3.22  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  3.23  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  3.24  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  58:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  3.25  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  3.26  56:8   8   26:6  4  20  0:4  11:5  36  4  16  4  32  8  64:18  16:5  58:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  3.27  56:8   8   26:6  4  20  0:4  11:5  36  4  16  4  32  8  64:18  16:5  58:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3
-  5.2   56:8   8   26:6  4  28  0:4  11:5  36  4  16  4  32  8  64:18  12:5  28:3  9   17:2  37:9  189:3  101:4,105:4  4:6   3
-  5.4   56:8   8   26:6  4  28  0:4  11:5  40  4  16  4  32  8  64:18  12:5  28:3  9   17:2  37:9  221:3  101:4,105:4  4:6   3
+  fits pusch: mcs mcs_table tx_mode rbs mod ports tx_type bwp
+  2.3   120:8  16  32:8  8  4   0:3  6:5   36  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  -      220:4,224:4  72:2  1   74:2
+  2.4 = 2.3
+  2.5   120:8  16  32:8  8  4   0:3  7:5   36  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  -      220:4,224:4  72:2  1   74:2
+  2.6   120:8  16  32:8  8  4   0:3  7:5   36  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  241:3  220:4,224:4  72:2  1   74:2
+  2.11  120:8  16  32:8  8  4   0:3  7:5   40  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  237:3  220:4,224:4  72:2  1   74:2
+  2.7 = 2.11
+  2.8 = 2.11
+  2.9 = 2.11
+  2.10 = 2.11
+  2.12  120:8  16  32:8  8  4   0:3  7:5   40  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  237:3  220:4,224:4  68:5  1   73:3
+  2.13 = 2.12
+  2.15 = 2.12
+  2.17  120:8  16  32:8  8  4   0:3  7:5   40  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  237:3  204:4,224:4  68:5  1   73:3
+  2.14 = 2.17
+  2.16 = 2.17
+  2.18 = 2.17
+  3.0   56:8   8   32:8  8  4   0:3  7:5   40  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  237:3  220:4,224:4  72:2  1   74:2
+  3.1   56:8   8   26:6  4  16  0:3  7:5   36  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  221:3  204:4,208:4  72:2  1   74:2
+  3.2 = 3.1
+  3.3   56:8   8   26:6  4  16  0:3  7:5   36  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  221:3  204:4,208:4  68:5  1   73:3
+  3.4 = 3.3
+  3.5   56:8   8   26:6  4  16  0:3  7:5   36  4  16  4  16  8  64:18  13:5  61:3  9   59:2  32:9  109:3  101:4,105:4  2:5   3   18:3
+  3.6 = 3.3
+  3.7   56:8   8   26:6  4  16  0:4  8:5   36  4  16  4  16  8  43:18  13:5  18:3  17  64:2  32:9  221:3  204:4,208:4  68:5  1   73:3
+  3.10  56:8   8   26:6  4  16  0:4  8:5   36  4  16  4  16  8  64:18  13:5  61:3  9   59:2  32:9  109:3  101:4,105:4  2:5   3   18:3
+  3.8 = 3.10
+  3.9 = 3.10
+  3.11 = 3.10
+  3.12  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  15:5  61:3  9   59:2  32:9  189:3  101:4,105:4  4:5   3   20:3
+  3.15  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:5   3   41:3
+  3.17  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:5   3   41:3
+  3.20  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   41:3
+  3.21  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  16  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   41:3
+  3.22  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   41:3
+  3.23  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   41:3
+  3.24  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  58:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   -
+  3.25  56:8   8   26:6  4  20  0:4  8:5   36  4  16  4  32  8  64:18  16:5  61:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   41:3
+  3.26  56:8   8   26:6  4  20  0:4  11:5  36  4  16  4  32  8  64:18  16:5  58:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   -
+  3.27  56:8   8   26:6  4  20  0:4  11:5  36  4  16  4  32  8  64:18  16:5  58:3  9   21:2  32:9  189:3  101:4,105:4  4:6   3   -
+  4.0   56:8   8   26:6  4  16  0:4  8:5   36  4  16  4  16  8  64:18  14:5  61:3  9   19:2  32:9  109:3  101:4,105:4  2:6   3   41:3
+  4.1 = 4.0
+  4.2   56:8   8   26:6  4  16  0:8  16:8  36  4  16  4  16  8  64:18  14:5  61:3  9   19:2  32:9  109:3  101:4,105:4  2:6   3   41:3
+  5.2   56:8   8   26:6  4  28  0:4  11:5  36  4  16  4  32  8  64:18  12:5  28:3  9   17:2  37:9  189:3  101:4,105:4  4:6   3   -
+  5.4   56:8   8   26:6  4  28  0:4  11:5  40  4  16  4  32  8  64:18  12:5  28:3  9   17:2  37:9  221:3  101:4,105:4  4:6   3   -
+  3.28 = 5.2
+  3.13 = 3.15
+  3.14 = 3.15
+  3.16 = 3.15
+  3.18 = 3.15
+  3.19 = 3.15
   5.0 = 5.2
   5.1 = 5.2
   5.3 = 5.2
+  1.4   120:8  16  32:8  8  8   0:6  6:5   20  4  12  4  12  4  0:32   100:5  -     1   146:2  137:9  -     64:8,72:8    118:2  1   -      16  0
+  1.5   120:8  16  32:8  8  8   0:6  6:5   20  4  12  4  12  4  0:32   100:5  -     1   146:2  137:9  97:3  64:8,72:8    118:2  1   -      16  1
 
 log B887  NR5G MAC PDSCH Status
-  cols records first= blocks head= size= pci arfcn scell bw fr2 mu rnti pass bytes mcs new_tx rbs layers mod rx widths=
+  cols records first= blocks head= size= pci arfcn scell bw fr2 mu rnti pass bytes mcs new_tx rbs layers mod rx bwp widths= layer_count=?
   fits head: blocks
-  fits size: pci arfcn scell bw fr2 mu rnti pass bytes mcs new_tx rbs layers mod rx
-  2.0   120:8  16  32:8  8  20  32:10  42:18  4:4  25:4  63:1  60:3  87:4   128:1  69:18  91:5  129:1  96:9  125:2  -      -      0
-  2.1   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  -      -      0
-  2.2   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  -      -      0
-  2.3   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  0
-  2.4   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  0
-  2.5   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  0
-  3.0   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  0
-  3.2   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  0
-  3.3   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  0
-  3.4   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  0
-  3.5   56:8   8   32:8  8  24  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  0
-  3.6   56:8   8   32:8  8  24  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  0
-  3.10  56:8   8   32:8  8  28  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  0
-  3.13  56:8   8   32:8  8  36  32:10  42:22  1:4  22:4  -     87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  0
-  3.14  56:8   8   32:8  8  36  32:10  42:22  1:4  22:4  -     87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  0
-  5.0   56:8   8   32:8  8  36  32:10  42:22  1:4  22:4  -     87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  1
+  fits size: pci arfcn scell bw fr2 mu rnti pass bytes mcs new_tx rbs layers mod rx bwp
+  2.0   120:8  16  32:8  8  20  32:10  42:18  4:4  25:4  63:1  60:3  87:4   128:1  69:18  91:5  129:1  96:9  125:2  -      -      -      0
+  2.1   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  -      -      -      0
+  2.2   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  -      -      -      0
+  2.3   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  -      0
+  2.4   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  -      0
+  2.5   120:8  16  32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  -      0
+  2.6 = 2.5
+  2.7 = 2.5
+  3.0   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  -      0
+  3.1 = 3.0
+  3.2   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  -      0
+  3.3   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  150:2  -      0
+  3.4   56:8   8   32:8  8  20  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  -      0
+  3.5   56:8   8   32:8  8  24  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  -      0
+  3.6   56:8   8   32:8  8  24  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  -      0
+  3.10  56:8   8   32:8  8  28  32:10  42:22  4:4  25:4  29:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  146:3  149:3  -      0
+  3.11  56:8   8   32:8  8  28  32:10  42:22  1:4  22:4  26:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  153:3  0
+  3.12  56:8   8   32:8  8  32  32:10  42:22  1:4  22:4  26:1  87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  153:3  0
+  3.13  56:8   8   32:8  8  36  32:10  42:22  1:4  22:4  -     87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  153:3  0
+  3.14  56:8   8   32:8  8  36  32:10  42:22  1:4  22:4  -     87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  153:3  0
+  3.15 = 3.14
+  5.0   56:8   8   32:8  8  36  32:10  42:22  1:4  22:4  -     87:3  114:4  128:1  69:18  90:6  129:1  96:9  125:2  147:3  150:3  153:3  1
   3.7 = 3.6
   3.8 = 3.6
+  3.9 = 3.6
+  4.0 = 3.6
+  4.1 = 3.6
+  4.2 = 3.10
+  4.3 = 3.10
   5.1 = 5.0
   5.2 = 5.0
+  1.11  120:8  16  32:8  8  64  54:10  -      2:4  -     32:1  64:4  24:4   116:3  35:19  87:5  124:1  212:12  113:3  33:2  -     -     0  1
+  1.17  120:8  24  32:8  8  68  54:10  -      2:4  -     32:1  64:4  24:4   116:3  35:19  87:5  124:1  212:12  113:3  33:2  -     -     0  1
 
 log B97F  NR5G ML1 Searcher Measurement Database Update Ext
-  cols layers first= layer_size= cell_size= beam_size= arfcn cc cells serving_pci serving_cell serving_ssb rx23[2] pci beams rsrp rsrq beam_ssb rx01[2] beam_rsrp beam_rsrq beam_l2_rsrp beam_l2_rsrq block block_size= cell_snr block_rsrp block_snr
+  cols layers first= layer_size= cell_size= beam_size= arfcn cc cells serving_pci serving_cell serving_ssb rx23[2] pci beams rsrp rsrq beam_ssb rx01[2] beam_rsrp beam_rsrq beam_l2_rsrp beam_l2_rsrq block block_size= cell_snr block_rsrp block_snr cell_ssb? beam_snr? beam_snr_rx[2]?
   fits first: layers
   fits layer_size: arfcn cc cells serving_pci serving_cell serving_ssb rx23 block
-  fits cell_size: pci beams rsrp rsrq cell_snr
-  fits beam_size: beam_ssb rx01 beam_rsrp beam_rsrq beam_l2_rsrp beam_l2_rsrq
+  fits cell_size: pci beams rsrp rsrq cell_snr cell_ssb
+  fits beam_size: beam_ssb rx01 beam_rsrp beam_rsrq beam_l2_rsrp beam_l2_rsrq beam_snr beam_snr_rx
   fits block_size: block_rsrp block_snr
   2.3   32:8  8   20  16  52  -     -     32:8  48:16  -     -     -,-           0:16  32:8  64:32  96:32  -     -,-            -       -       -       -       -     0  -       -     -
   2.4   32:8  8   28  16  52  -     -     32:8  48:16  -     -     -,-           0:16  32:8  64:32  96:32  -     -,-            -       -       -       -       -     0  -       -     -
@@ -343,12 +596,24 @@ log B97F  NR5G ML1 Searcher Measurement Database Update Ext
   3.2   64:8  20  24  20  84  0:32  32:8  40:8  48:16  64:8  72:8  -,-           0:16  32:8  64:32  96:32  0:16  160:32,192:32  544:32  576:32  608:32  640:32  80:4  8  -       -     -
   3.3   64:8  20  24  20  84  0:32  32:8  40:8  48:16  64:8  72:8  -,-           0:16  32:8  64:32  96:32  0:16  160:32,192:32  544:32  576:32  608:32  640:32  80:4  12  128:32  0:32  32:32
   4.0 = 2.9
+  1.1   32:8  8   8   8   48  0:32  -     32:8  -      40:8  -     -,-           0:16  32:8  -      -      0:16  192:32,224:32  96:32   128:32  -       -       -     0  -       -     -  40:8  160:32  320:32,352:32
+  1.2   32:8  8   8   8   56  0:32  -     32:8  -      40:8  -     -,-           0:16  32:8  -      -      0:16  256:32,288:32  160:32  192:32  -       -       -     0  -       -     -  40:8  224:32  384:32,416:32
 
 log B16E  LTE PUSCH Power Control
   cols records first= size= carrier power
   fits size: carrier power
   fits 4: records
+  1   24:8  4  8   -    16:7
+  2   24:8  4  8   -    14:8
+  3   24:8  4  12  -    64:8
+  4   24:8  4  12  -    69:8
+  5   24:8  4  12  -    79:8
+  24  24:8  4  12  0:3  79:8
+  25 = 24
+  26 = 24
+  40 = 24
   48  24:8  4  12  0:3  79:8
+  49  24:8  4  16  0:3  79:8
   50  24:8  4  12  0:3  79:8
   51  24:8  4  16  0:3  79:8
 
@@ -357,19 +622,73 @@ log B16D  LTE GM TX Report
   fits size: pusch carrier pucch_carrier pucch_power retx mcs antennas
   fits 8: ca
   fits 4: records
+  8   24:8  4  24  -     0   0:1   -     -     15:8  128:5  161:5  155:2
+  16  24:8  4  28  -     0   0:1   -     -     15:8  128:5  161:5  155:2
+  24  24:8  4  24  -     0   0:1   1:3   -     15:8  149:5  181:5  175:2
+  25  24:8  4  28  -     0   0:1   1:3   -     15:8  149:5  181:5  175:2
+  26  24:8  4  32  -     0   0:1   1:3   -     15:8  149:5  181:5  175:2
+  28 = 26
+  33  24:8  4  48  -     0   32:1  33:3  -     47:8  256:5  288:5  281:2
   48  24:8  4  52  -     0   32:1  33:3  -     47:8  288:5  325:5  317:2
+  41 = 48
+  42 = 48
   49  24:8  4  36  57:1  12  32:1  33:3  33:3  86:8  119:5  142:5  -
+  51  24:8  4  44  57:1  12  32:1  33:3  33:3  86:8  119:5  142:5  -
   52  24:8  4  48  57:1  12  32:1  33:3  33:3  86:8  119:5  142:5  -
   53 = 52
+
+log B14D  LTE LL1 PUCCH CSF, the periodic channel state reports
+  cols length= carrier type type_plus= cqi[2] pmi rank
+  fits length: carrier type cqi pmi rank
+  2    8   -     27:2  1  42:4,46:4  50:4  39:1
+  21   8   54:4  27:2  1  42:4,46:4  50:4  39:1
+  22 = 21
+  41 = 21
+  23   8   54:4  25:4  0  42:4,46:4  50:4  39:1
+  24 = 23
+  42 = 23
+  43 = 23
+  101  10  54:4  25:4  0  42:4,46:4  50:4  74:2
+  102 = 101
+  103 = 101
+  141 = 101
+  142  11  22:4  34:4  0  51:4,55:4  59:4  80:2
+  161  16  22:4  34:4  0  52:4,56:4  60:4  88:2
+  162 = 161
+  163 = 161
+  164 = 161
+  165 = 161
+
+log B14E  LTE LL1 PUSCH CSF, the reports asked for with a grant
+  cols length= carrier mode rank cqi[2] pmi
+  fits length: carrier mode rank cqi pmi
+  2    36  -      25:3  28:1  37:4,41:4  52:4
+  21   36  280:4  25:3  28:1  37:4,41:4  52:4
+  22 = 21
+  41 = 21
+  23   36  280:4  22:3  25:1  37:4,41:4  52:4
+  42 = 23
+  101  36  280:4  22:3  26:2  37:4,41:4  52:4
+  102 = 101
+  103 = 101
+  141  34  268:4  22:3  26:2  37:4,41:4  52:4
+  142  12  22:4   32:3  36:2  47:4,51:4  64:4
+  161 = 142
+  162 = 142
+  163 = 142
+  164 = 142
 
 log B168  LTE Random Access Response (MSG2)
   cols length= cell ta_included ta
   fits length: cell ta_included ta
+  1   11  -     64:1  48:16
   24  12  32:3  58:1  80:16
 
 log B179  LTE ML1 connected-mode intra-frequency measurements
   cols length= index carrier earfcn pci rsrp rsrq
   fits length: index carrier earfcn pci rsrp rsrq
+  2   16  -     -     32:16  48:16  80:16   112:16
+  3   20  32:3  -     64:16  80:16  112:16  144:16
   4   22  32:3  -     64:32  96:16  128:16  160:16
   56  22  32:3  35:3  64:32  96:16  128:16  160:16
 
@@ -379,22 +698,58 @@ log B884  NR5G MAC UL power control
   fits head: carriers
   fits carrier_head: blocks
   fits size: carrier channel power most
-  3.3  56:8  8  12  32:8  4  0:8  16  0:4  4:4  8:12  44:12
-  3.5  56:8  8  12  32:8  4  0:8  16  0:4  4:4  8:12  44:12
+  3.0  120:8  16  12  32:8  4  0:8  16  0:4  4:4  8:12  44:12
+  3.3  56:8   8   12  32:8  4  0:8  16  0:4  4:4  8:12  44:12
+  3.5  56:8   8   12  32:8  4  0:8  16  0:4  4:4  8:12  44:12
+  3.1 = 3.5
+  3.2 = 3.0
+  3.4 = 3.5
+  4.0 = 3.5
   5.0 = 3.5
+  5.1  56:8   8   12  32:8  4  0:8  16  0:4  4:3  20:12  10:10
 
 log B88A  NR5G MAC RACH Attempt
   cols length= msg2 ta
   fits length: msg2 ta
+  0.0   80   153:1  400:16
+  1.0   100  185:1  480:16
+  1.1   104  185:1  512:16
   2.7   108  185:1  512:16
+  2.11  128  185:1  576:16
+  3.0   100  121:1  448:16
+  3.5   124  129:1  544:16
+  3.6   128  129:1  576:16
+  3.7   164  129:1  864:16
   3.8   160  129:1  832:16
   3.10  180  153:1  960:16
+  3.12  196  153:1  1088:16
   3.14  196  153:1  1120:16
+  3.16  204  153:1  1184:16
   3.18  232  153:1  1408:16
   3.19  240  153:1  1472:16
   4.0   132  153:1  608:16
   4.1   196  153:1  1120:16
   5.2   256  153:1  1568:16
+  1.2 = 1.1
+  2.0 = 1.1
+  2.1 = 1.1
+  2.2 = 1.1
+  2.3 = 1.1
+  2.4 = 1.1
+  2.5 = 1.1
+  2.6 = 2.7
+  2.8 = 2.7
+  2.9 = 2.7
+  2.10 = 2.11
+  3.1 = 3.0
+  3.2 = 3.5
+  3.3 = 3.5
+  3.4 = 3.5
+  3.9 = 3.7
+  3.11 = 3.12
+  3.13 = 3.14
+  3.15 = 3.14
+  3.17 = 3.16
   5.0 = 3.19
   5.1 = 3.19
   5.3 = 5.2

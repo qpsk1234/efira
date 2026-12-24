@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandHorizontally
@@ -22,6 +23,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.efira.app.ui.filters.FoldArrow
+import com.efira.app.ui.filters.Reveal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +87,7 @@ import com.efira.app.modem.BandGroups
 import com.efira.app.modem.BandRegion
 import com.efira.app.modem.ForcingPreset
 import com.efira.app.modem.ForcingPresets
+import com.efira.app.modem.GsmCellId
 import com.efira.app.modem.ModemMonitor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.asPaddingValues
@@ -92,6 +97,7 @@ import com.efira.app.modem.NrMode
 import com.efira.app.modem.Rat
 import com.efira.app.modem.ResolvedSim
 import com.efira.app.modem.SimControl
+import com.efira.app.modem.SourceKind
 import com.efira.app.modem.UsageSetting
 import com.efira.app.modem.shizuku.ShizukuForcing
 import com.efira.app.ui.components.ButtonKind
@@ -102,6 +108,7 @@ import com.efira.app.ui.components.AppTextField
 import com.efira.app.ui.components.pressable
 import com.efira.app.ui.filters.ToggleChip
 import com.efira.app.ui.settings.Segment
+import com.efira.app.ui.settings.hideId
 import com.efira.app.ui.settings.Segmented
 import com.efira.app.ui.settings.Spinner
 import com.efira.app.ui.settings.RowTitleStyle
@@ -121,6 +128,12 @@ private sealed class Editing {
 
     /** A GSM or 3G cell lock. */
     data class OlderCells(val rat: Rat) : Editing()
+
+    /** The GSM cells the modem is told to avoid. */
+    data object GsmBlocked : Editing()
+
+    /** The LTE channels the SIM must not camp on. */
+    data object LteBlocked : Editing()
     data object Aggregation : Editing()
 
     data object Radio : Editing()
@@ -155,6 +168,7 @@ internal fun ForcingPage(modem: ModemMonitor, sim: ResolvedSim?, sims: List<Reso
     val ready = rooted || shizuku.phase == ShizukuForcing.Phase.READY
     // Rooted, but no modem menu (a Galaxy's Shannon): forcing goes through Android's radio interface.
     val byAndroid by modem.forcingByAndroid.collectAsStateWithLifecycle()
+    val family by modem.family.collectAsStateWithLifecycle()
     // Re-read without blocking the page (on window focus and on pull) to pick up locks set in another app. Changes
     // wait for it ([settled]); [pulled] means the pull's spinner is up.
     var rereading by remember { mutableStateOf(false) }
@@ -229,19 +243,20 @@ internal fun ForcingPage(modem: ModemMonitor, sim: ResolvedSim?, sims: List<Reso
     }
 
     /**
-     * Locks a GSM or 3G cell. A SIM on another technology would only move at its next cell search (minutes), so it is
-     * re-registered, outside the page's scope: its radio must not be left off if the page goes away.
+     * Locks a GSM or 3G cell. A SIM on another technology would only move at its next cell search (minutes), so where
+     * the lock doesn't take it there ([OlderLockRules.narrows]) it is re-registered, outside the page's scope: its
+     * radio must not be left off if the page goes away.
      */
-    fun lockOlder(rat: Rat, channel: Int, code: Int?) {
+    fun lockOlder(rat: Rat, channel: Int, code: Int?, more: List<Int> = emptyList(), stay: Boolean = false) {
         val held = state ?: return
         if (slot == null || busy) return
         busy = true
         error = null
         note = null
-        val elsewhere = sim?.primary?.cell?.rat != rat
+        val elsewhere = !held.older.narrows && sim?.primary?.cell?.rat != rat
         scope.launch {
             settled()
-            val result = modem.force(slot, ForcingCommand.LockCellOf(rat, channel, code, rat == Rat.GSM && pcs1900(held, sim, channel)))
+            val result = modem.force(slot, ForcingCommand.LockCellOf(rat, channel, code, rat == Rat.GSM && pcs1900(held, sim, channel), more, stay))
             busy = false
             error = result.error
             note = result.note
@@ -293,7 +308,7 @@ internal fun ForcingPage(modem: ModemMonitor, sim: ResolvedSim?, sims: List<Reso
             // Start from the state after any read in progress, not the one before it.
             val start = modem.forcing.value[slot] ?: before
             // In place of a template that holds the SIM: what that one set and this one doesn't name is released.
-            val result = preset.after(presetStore.all.value, start).applyFrom(start, { modem.force(slot, it) }) { step = it.describe() }
+            val result = preset.after(presetStore.all.value, start).applyFrom(start, { modem.force(slot, it, hold = true) }, { modem.settleForcing(slot) }) { step = it.describe() }
             busy = false
             applying = null
             step = null
@@ -413,7 +428,7 @@ internal fun ForcingPage(modem: ModemMonitor, sim: ResolvedSim?, sims: List<Reso
                                     when {
                                         !ready -> ShizukuSetup(modem, shizuku)
                                         // First: the SIM drops out during a restart, and this editor must stay.
-                                        shown is Editing.Restart -> RestartEditor(modem, restartSlot ?: slot ?: 0)
+                                        shown is Editing.Restart -> RestartEditor(modem, restartSlot ?: slot ?: 0, rooted)
                                         // No engineering menu (Galaxy firmware) and nothing read via Android's radio
                                         // interface: still offer Samsung's own band menu.
                                         state == null && (error == com.efira.app.modem.sec.NO_MENU || byAndroid) -> {
@@ -446,8 +461,7 @@ internal fun ForcingPage(modem: ModemMonitor, sim: ResolvedSim?, sims: List<Reso
                                             style = AppType.sm, color = colors.mutedForeground, modifier = Modifier.padding(16.dp),
                                         )
                                         shown == null -> Overview(
-                                            state, radio = rooted && !com.efira.app.modem.mtk.MediatekSource.likely() &&
-                                                (!com.efira.app.modem.sec.ShannonSource.likely() || com.efira.app.modem.sec.ShannonNv.pixel),
+                                            state, sim, radio = rooted && (family == SourceKind.QUALCOMM || family == SourceKind.SHANNON && com.efira.app.modem.sec.ShannonNv.pixel),
                                             samsung = {
                                                 SamsungMenuRow(modem)
                                                 if (state.androidBandMenu) AndroidMenuRow(modem)
@@ -474,8 +488,8 @@ internal fun ForcingPage(modem: ModemMonitor, sim: ResolvedSim?, sims: List<Reso
                                         }
                                         shown is Editing.Cells -> {
                                             // Qualcomm: the acquisition database's cells, beside the heard ones.
-                                            val known by androidx.compose.runtime.produceState(emptyList<com.efira.app.modem.qc.KnownCell>(), slot) {
-                                                if (slot != null && rooted && !com.efira.app.modem.sec.ShannonSource.likely()) value = runCatching { modem.knownCells(slot) }.getOrDefault(emptyList())
+                                            val known by androidx.compose.runtime.produceState(emptyList<com.efira.app.modem.qc.KnownCell>(), slot, family) {
+                                                if (slot != null && rooted && family == SourceKind.QUALCOMM) value = runCatching { modem.knownCells(slot) }.getOrDefault(emptyList())
                                             }
                                             CellsEditor(
                                                 state, sim, busy, Rat.LTE, { earfcn, pcis -> run(ForcingCommand.LockCells(earfcn, pcis)) }, known = known,
@@ -485,7 +499,22 @@ internal fun ForcingPage(modem: ModemMonitor, sim: ResolvedSim?, sims: List<Reso
                                             ) { run(ForcingCommand.ReleaseCells) }
                                         }
                                         shown is Editing.NrCells -> CellsEditor(state, sim, busy, Rat.NR, { arfcn, pcis -> run(ForcingCommand.LockNrCell(arfcn, pcis.firstOrNull())) }) { run(ForcingCommand.ReleaseNrCell) }
-                                        shown is Editing.OlderCells -> CellsEditor(state, sim, busy, shown.rat, { channel, codes -> lockOlder(shown.rat, channel, codes.firstOrNull()) }) { run(ForcingCommand.ReleaseCells) }
+                                        shown is Editing.OlderCells -> {
+                                            // 3G kept on the cell it is on, locked together with the channel.
+                                            var stay by remember(state.wcdmaStay) { mutableStateOf(state.wcdmaStay == true) }
+                                            val stays = shown.rat == Rat.WCDMA && state.wcdmaStay != null
+                                            CellsEditor(
+                                                state, sim, busy, shown.rat, { channel, codes -> lockOlder(shown.rat, channel, codes.firstOrNull(), stay = stays && stay) },
+                                                phoneRestart = phoneRestart,
+                                                onChannels = { channels -> lockOlder(shown.rat, channels.first(), null, channels.drop(1), stays && stay) },
+                                                extra = if (!stays) null else {
+                                                    { StayRow(stay, busy) { stay = it } }
+                                                },
+                                                extraChanged = stays && stay != state.wcdmaStay,
+                                            ) { run(ForcingCommand.ReleaseCellOf(shown.rat)) }
+                                        }
+                                        shown == Editing.LteBlocked -> LteBlockEditor(state, sim, busy, phoneRestart) { run(ForcingCommand.BlockLte(it)) }
+                                        shown == Editing.GsmBlocked -> GsmBlockEditor(state, sim, busy) { run(ForcingCommand.BlockGsm(it)) }
                                         shown is Editing.Aggregation -> state.aggregation?.let { on -> SwitchEditor(on, busy, state) { run(ForcingCommand.Aggregation(it)) } }
                                         shown is Editing.Plmn -> PlmnEditor(state, sim, modem, busy, rooted, { mcc, mnc, digits -> run(ForcingCommand.LockPlmn(mcc, mnc, digits)) }) { run(ForcingCommand.ReleasePlmn) }
                                         shown is Editing.EnDc -> state.enDc?.let { current -> SwitchEditor(current, busy, state) { on ->
@@ -521,6 +550,8 @@ private fun title(editing: Editing, nrLockSa: Boolean): String = when (editing) 
     Editing.Cells -> "LTE cell lock"
     Editing.NrCells -> if (nrLockSa) "NR SA cell lock" else "NR cell lock"
     is Editing.OlderCells -> olderLockTitle(editing.rat)
+    Editing.GsmBlocked -> "Blocked GSM cells"
+    Editing.LteBlocked -> "Blocked LTE channels"
     Editing.Aggregation -> "Carrier aggregation"
     Editing.Radio -> "Data preferences"
     Editing.Plmn -> "PLMN lock"
@@ -529,7 +560,7 @@ private fun title(editing: Editing, nrLockSa: Boolean): String = when (editing) 
     is Editing.Preset -> ""
 }
 
-private val BAND_ORDER = listOf(BandFamily.NR, BandFamily.NR_SA, BandFamily.NR_NSA, BandFamily.LTE, BandFamily.WCDMA, BandFamily.GSM)
+private val BAND_ORDER = listOf(BandFamily.NR, BandFamily.NR_SA, BandFamily.NR_NSA, BandFamily.LTE, BandFamily.WCDMA, BandFamily.CDMA, BandFamily.GSM)
 
 private fun olderLockTitle(rat: Rat): String = (if (rat == Rat.GSM) BandFamily.GSM else BandFamily.WCDMA).title + " cell lock"
 
@@ -537,7 +568,7 @@ private fun olderLockTitle(rat: Rat): String = (if (rat == Rat.GSM) BandFamily.G
  * Whether a GSM ARFCN in 512–810 (shared by 1800 and 1900 MHz) means PCS 1900: by a cell heard on it, else by the
  * allowed bands, else by the SIM's network region (North America has no 1800).
  */
-private fun pcs1900(state: Forcing, sim: ResolvedSim?, channel: Int): Boolean {
+internal fun pcs1900(state: Forcing, sim: ResolvedSim?, channel: Int): Boolean {
     if (channel !in 512..810) return false
     val heard = (listOfNotNull(sim?.primary) + sim?.neighbours.orEmpty()).firstOrNull { it.cell.rat == Rat.GSM && it.cell.arfcn == channel }?.cell?.band
     if (heard != null) return heard == 1900
@@ -804,6 +835,7 @@ private fun BandChip(family: BandFamily, band: Int, active: Boolean, delay: Int 
 @Composable
 private fun Overview(
     state: Forcing,
+    sim: ResolvedSim?,
     radio: Boolean,
     samsung: @Composable () -> Unit,
     choice: BandChoice,
@@ -847,18 +879,25 @@ private fun Overview(
             state.enDc?.let { on -> ForcingRow("EN-DC", if (on) "On" else "Off", !on) { onEdit(Editing.EnDc) } }
             // MediaTek's switch. Off is not marked as forced: phones that aggregate nothing read off too.
             state.aggregation?.let { on -> ForcingRow("Carrier aggregation", if (on) "On" else "Off", false) { onEdit(Editing.Aggregation) } }
-            for (family in state.families.sortedBy { BAND_ORDER.indexOf(it) }) {
-                val key = Unfolded(family)
-                BandQuickRow(
-                    state, family, choice, open == key, busy,
-                    onToggle = { open = if (open == key) null else key },
-                    onFull = { start -> onEdit(Editing.Bands(family, start)) },
-                    onApply = { onBands(family, it) },
-                )
+            // Every list in one order, each folding in or out as the modem's lists change (CDMA's follows its chips).
+            for (family in BAND_ORDER) {
+                AnimatedVisibility(
+                    family in state.families,
+                    enter = fadeIn(tween(VALUE_MS)) + expandVertically(tween(VALUE_MS)),
+                    exit = fadeOut(tween(VALUE_MS)) + shrinkVertically(tween(VALUE_MS)),
+                ) {
+                    val key = Unfolded(family)
+                    BandQuickRow(
+                        state, family, choice, open == key, busy,
+                        onToggle = { open = if (open == key) null else key },
+                        onFull = { start -> onEdit(Editing.Bands(family, start)) },
+                        onApply = { onBands(family, it) },
+                    )
+                }
             }
         }
-        // Why there are no band lists. The last text stays while the line folds away.
-        val bandsNote = state.bandsNote
+        // Why there are no band lists, or what a change of them takes. The last text stays while the line folds away.
+        val bandsNote = state.bandsNote ?: if (state.bandsRestart) stringResource(R.string.modem_forcing_bands_restart_hint) else null
         val lastBandsNote = remember { arrayOfNulls<String>(1) }
         if (bandsNote != null) lastBandsNote[0] = bandsNote
         AnimatedVisibility(
@@ -886,12 +925,21 @@ private fun Overview(
                 cells.isEmpty() && state.lteCellText != null -> ForcingRow("LTE cell lock", state.lteCellText, true) { onEdit(Editing.Cells) }
                 else -> ForcingRow("LTE cell lock", if (cells.isEmpty()) "Off" else cells.joinToString(", "), cells.isNotEmpty()) { onEdit(Editing.Cells) }
             }
-            // 3G and GSM cell locks, where the modem has them (MediaTek).
+            // 3G and GSM cell locks, where the modem has them.
             for (rat in listOf(Rat.WCDMA, Rat.GSM)) {
                 val held = state.cells(rat) ?: continue
-                ForcingRow(olderLockTitle(rat), if (held.isEmpty()) "Off" else held.joinToString(", ") { it.text(rat) }, held.isNotEmpty()) { onEdit(Editing.OlderCells(rat)) }
+                val stays = rat == Rat.WCDMA && state.wcdmaStay == true
+                val value = held.map { it.text(rat) } + listOfNotNull(stringResource(R.string.modem_forcing_stay_value).takeIf { stays })
+                ForcingRow(olderLockTitle(rat), if (value.isEmpty()) "Off" else value.joinToString(", "), value.isNotEmpty()) { onEdit(Editing.OlderCells(rat)) }
+            }
+            state.lteBlocked?.let { blocked ->
+                ForcingRow("Blocked LTE channels", if (blocked.isEmpty()) "None" else blocked.joinToString(", "), blocked.isNotEmpty()) { onEdit(Editing.LteBlocked) }
+            }
+            state.gsmBlocked?.let { blocked ->
+                ForcingRow("Blocked GSM cells", if (blocked.isEmpty()) "None" else blocked.joinToString(", ") { CellLock(it.arfcn, it.bsic).text(Rat.GSM) }, blocked.isNotEmpty()) { onEdit(Editing.GsmBlocked) }
             }
         }
+        for (rat in listOf(Rat.WCDMA, Rat.GSM)) OlderLockNote(state, rat, sim, Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
         // Where the modem works against the forcing (camped outside a band lock without root, a MediaTek cell lock
         // held in idle only). The last text stays while the line folds away.
         val note = state.note
@@ -926,7 +974,8 @@ private fun Overview(
         Group("Modem")
         CardRows {
             // Qualcomm NV items; a Pixel's Shannon has its combination file instead.
-            if (radio) ForcingRow("Data preferences", null, false) { onEdit(Editing.Radio) }
+            // The family can change once while the page is open (UNISOC ruled out).
+            Reveal(radio) { ForcingRow("Data preferences", null, false) { onEdit(Editing.Radio) } }
             samsung()
             ForcingRow("Restart modem", null, false) { onEdit(Editing.Restart) }
         }
@@ -951,7 +1000,7 @@ private fun Presets(state: Forcing, presets: List<ForcingPreset>, applying: Stri
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val dim by animateFloatAsState(if (missing != null) 0.5f else 1f, tween(VALUE_MS), label = "preset-dim")
-                Column(Modifier.weight(1f).padding(vertical = 11.dp).graphicsLayer { alpha = dim }) {
+                Column(Modifier.weight(1f).padding(vertical = 11.dp).animateContentSize(tween(VALUE_MS)).graphicsLayer { alpha = dim }) {
                     Text(preset.title.ifEmpty { stringResource(R.string.modem_preset_nothing) }, style = AppType.smMedium, color = colors.foreground)
                     val line = when {
                         running -> step
@@ -1289,36 +1338,226 @@ private fun presetNrCell(state: Forcing, arfcn: String, pci: String): CellLock? 
     return pci.toIntOrNull()?.takeIf { it in 0..1007 }?.let { CellLock(channel, it) }
 }
 
+/**
+ * Whose own radio tools (radio off and on, EFS sync, platform reload) a page offers: QUALCOMM or SHANNON with root and
+ * forcing through the modem itself; null otherwise.
+ */
+internal fun restartTools(rooted: Boolean, family: SourceKind, viaAndroid: Boolean): SourceKind? =
+    if (!rooted || viaAndroid) null else family.takeIf { it == SourceKind.QUALCOMM || it == SourceKind.SHANNON }
+
 /** Restarts the modem only (Qualcomm: MPSS; Shannon: telephony's modem reboot); the phone stays up. */
 @Composable
-private fun RestartEditor(modem: ModemMonitor, slot: Int) {
+private fun RestartEditor(modem: ModemMonitor, slot: Int, rooted: Boolean) {
     val colors = appColors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val status by modem.restart.collectAsStateWithLifecycle()
-    val shannon = com.efira.app.modem.sec.ShannonSource.likely()
-    Text(
-        // Telephony's restart where forcing goes through Android's radio interface (no root, or no modem menu).
-        stringResource(if (modem.forcingViaShizuku || modem.forcingByAndroid.value) R.string.shizuku_restart_hint else if (shannon) R.string.modem_restart_hint_shannon else R.string.modem_restart_hint),
-        style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-    )
+    val family by modem.family.collectAsStateWithLifecycle()
+    val byAndroid by modem.forcingByAndroid.collectAsStateWithLifecycle()
+    val viaAndroid = modem.forcingViaShizuku || byAndroid
+    val tools = restartTools(rooted, family, viaAndroid)
+    // Telephony's restart where forcing goes through Android's radio interface (no root, or no modem menu), and on
+    // UNISOC, whose modem restarts through telephony too.
+    val hint = when {
+        viaAndroid || family == SourceKind.UNISOC -> R.string.shizuku_restart_hint
+        family == SourceKind.SHANNON -> R.string.modem_restart_hint_shannon
+        else -> R.string.modem_restart_hint
+    }
+    // The family can change once while the page is open (UNISOC ruled out).
+    Crossfade(hint, animationSpec = tween(200), label = "restartHint") { shown ->
+        Text(stringResource(shown), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+    }
+    val qualcommRoot = tools == SourceKind.QUALCOMM
+    val lastTools = remember { arrayOfNulls<SourceKind>(1) }
+    if (tools != null) lastTools[0] = tools
+    // While the block folds away, it keeps the rows it had.
+    val shownTools = tools ?: lastTools[0]
+    val qualcommRows = shownTools == SourceKind.QUALCOMM
+    val shannonRows = shownTools == SourceKind.SHANNON
     val blocked = restartBlock(modem)
+    val mode = restartMode(modem)
+    val lastMode = remember { arrayOfNulls<String>(1) }
+    if (mode != null) lastMode[0] = mode
+    Reveal(qualcommRoot && mode != null && blocked == null, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
+        Text(stringResource(R.string.modem_restart_kernel_mode, mode ?: lastMode[0].orEmpty()), style = AppType.xs, color = colors.mutedForeground)
+    }
     RestartBlockedLine(blocked, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
     RestartStatusLine(status)
     val running = status?.running == true
+    var cycling by remember { mutableStateOf(false) }
+    var cycleText by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var flushing by remember { mutableStateOf(false) }
+    var flushText by remember { mutableStateOf<Pair<String, Int>?>(null) } // 0 ok, 1 amber, 2 error
+    var reloading by remember { mutableStateOf(false) }
+    var reloadText by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val busy = running || cycling || flushing || reloading
     Actions {
         AppButton(
             stringResource(if (running) R.string.modem_restart_waiting else R.string.modem_radio_restart),
             { modem.startRestart(slot) },
-            height = 36.dp, enabled = !running && blocked == null, loading = running,
+            height = 36.dp, enabled = !busy && blocked == null, loading = running,
         )
+    }
+    Reveal(tools != null) {
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            Group(stringResource(R.string.modem_tools_group))
+            CardRows {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.modem_radio_cycle), style = AppType.smMedium, color = colors.foreground)
+                            Text(stringResource(if (shannonRows) R.string.modem_radio_cycle_hint_shannon else R.string.modem_radio_cycle_hint), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(top = 1.dp))
+                        }
+                        AppButton(
+                            stringResource(if (cycling) R.string.modem_radio_cycling else R.string.modem_radio_cycle_action),
+                            {
+                                cycling = true
+                                cycleText = null
+                                scope.launch {
+                                    val started = System.currentTimeMillis()
+                                    val failure = modem.cycleRadio(slot)
+                                    val secs = ((System.currentTimeMillis() - started + 500L) / 1000L).toInt().coerceAtLeast(1)
+                                    cycleText = if (failure != null) {
+                                        context.getString(R.string.modem_forcing_failed, failure) to true
+                                    } else {
+                                        context.getString(R.string.modem_radio_cycle_done, secs) to false
+                                    }
+                                    cycling = false
+                                }
+                            },
+                            kind = ButtonKind.OUTLINE, height = 34.dp, enabled = !busy, loading = cycling,
+                        )
+                    }
+                    val lastCycle = remember { arrayOfNulls<Pair<String, Boolean>>(1) }
+                    if (cycleText != null) lastCycle[0] = cycleText
+                    Reveal(cycleText != null, Modifier.padding(top = 6.dp)) {
+                        val shown = cycleText ?: lastCycle[0] ?: return@Reveal
+                        Text(shown.first, style = AppType.xs, color = if (shown.second) colors.destructive else colors.foreground)
+                    }
+                }
+                if (qualcommRows) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.modem_efs_flush), style = AppType.smMedium, color = colors.foreground)
+                                Text(stringResource(R.string.modem_efs_flush_hint), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(top = 1.dp))
+                            }
+                            AppButton(
+                                stringResource(if (flushing) R.string.modem_efs_flushing else R.string.modem_efs_flush_action),
+                                {
+                                    flushing = true
+                                    flushText = null
+                                    scope.launch {
+                                        flushText = runCatching { modem.flushEfs() }.fold(
+                                            onSuccess = { res ->
+                                                when {
+                                                    res.alreadyClean -> context.getString(R.string.modem_efs_flush_clean) to 0
+                                                    res.synced == true -> context.getString(R.string.modem_efs_flush_done, res.elapsedMs / 1000.0) to 0
+                                                    res.synced == false -> context.getString(R.string.modem_efs_flush_pending) to 1
+                                                    else -> context.getString(R.string.modem_efs_flush_unknown) to 0
+                                                }
+                                            },
+                                            onFailure = { err -> context.getString(R.string.modem_forcing_failed, err.message ?: err.javaClass.simpleName) to 2 },
+                                        )
+                                        flushing = false
+                                    }
+                                },
+                                kind = ButtonKind.OUTLINE, height = 34.dp, enabled = !busy, loading = flushing,
+                            )
+                        }
+                        val lastFlush = remember { arrayOfNulls<Pair<String, Int>>(1) }
+                        if (flushText != null) lastFlush[0] = flushText
+                        Reveal(flushText != null, Modifier.padding(top = 6.dp)) {
+                            val shown = flushText ?: lastFlush[0] ?: return@Reveal
+                            val tint = when (shown.second) {
+                                1 -> colors.amber
+                                2 -> colors.destructive
+                                else -> colors.foreground
+                            }
+                            Text(shown.first, style = AppType.xs, color = tint)
+                        }
+                    }
+                }
+                if (shannonRows && com.efira.app.modem.sec.ShannonNv.pixel) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.shannon_platform_reload), style = AppType.smMedium, color = colors.foreground)
+                                Text(stringResource(R.string.shannon_platform_reload_hint), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(top = 1.dp))
+                            }
+                            AppButton(
+                                stringResource(if (reloading) R.string.shannon_platform_reloading else R.string.shannon_platform_reload_action),
+                                {
+                                    reloading = true
+                                    reloadText = null
+                                    scope.launch {
+                                        val started = System.currentTimeMillis()
+                                        val failure = modem.restartShannonPlatform()
+                                        val secs = ((System.currentTimeMillis() - started + 500L) / 1000L).toInt().coerceAtLeast(1)
+                                        reloadText = if (failure != null) {
+                                            context.getString(R.string.modem_forcing_failed, failure) to true
+                                        } else {
+                                            context.getString(R.string.shannon_platform_reload_done, secs) to false
+                                        }
+                                        reloading = false
+                                    }
+                                },
+                                kind = ButtonKind.OUTLINE, height = 34.dp, enabled = !busy, loading = reloading,
+                            )
+                        }
+                        val lastReload = remember { arrayOfNulls<Pair<String, Boolean>>(1) }
+                        if (reloadText != null) lastReload[0] = reloadText
+                        Reveal(reloadText != null, Modifier.padding(top = 6.dp)) {
+                            val shown = reloadText ?: lastReload[0] ?: return@Reveal
+                            Text(shown.first, style = AppType.xs, color = if (shown.second) colors.destructive else colors.foreground)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 internal fun RestartStatusLine(status: ModemMonitor.RestartStatus?) {
     val colors = appColors
-    val ended = status?.takeIf { !it.running } ?: return
-    val text = ended.error?.let { stringResource(R.string.modem_forcing_failed, it) } ?: stringResource(R.string.modem_restart_done, ended.seconds ?: 0)
-    Text(text, style = AppType.sm, color = if (ended.error != null) colors.destructive else colors.foreground, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    val last = remember { arrayOfNulls<ModemMonitor.RestartStatus>(1) }
+    if (status != null) last[0] = status
+    var elapsedSec by remember(status?.startedAt) {
+        mutableStateOf(status?.let { ((System.currentTimeMillis() - it.startedAt) / 1000L).toInt().coerceAtLeast(0) } ?: 0)
+    }
+    LaunchedEffect(status?.running, status?.startedAt) {
+        val current = status ?: return@LaunchedEffect
+        while (current.running) {
+            elapsedSec = ((System.currentTimeMillis() - current.startedAt) / 1000L).toInt().coerceAtLeast(0)
+            delay(1_000L)
+        }
+    }
+    Reveal(status != null) {
+        val shown = status ?: last[0] ?: return@Reveal
+        val phaseKey = if (shown.running) "run:${shown.stage}" else "end:${shown.error != null}:${shown.seconds}"
+        AnimatedContent(
+            targetState = phaseKey,
+            transitionSpec = { fadeIn(tween(VALUE_MS)) togetherWith fadeOut(tween(VALUE_MS)) using SizeTransform(clip = false) },
+            label = "restart-status",
+        ) { _ ->
+            val (text, tint) = if (shown.running) {
+                val label = when (shown.stage) {
+                    com.efira.app.modem.qc.QualcommSource.RestartStage.SYNCING_EFS -> stringResource(R.string.modem_restart_stage_sync)
+                    com.efira.app.modem.qc.QualcommSource.RestartStage.RELOADING_UECAP -> stringResource(R.string.modem_restart_stage_uecap)
+                    com.efira.app.modem.qc.QualcommSource.RestartStage.RESTARTING -> stringResource(R.string.modem_restart_stage_crash)
+                    com.efira.app.modem.qc.QualcommSource.RestartStage.WAITING_MODEM -> stringResource(R.string.modem_restart_stage_wait)
+                    com.efira.app.modem.qc.QualcommSource.RestartStage.REATTACHING -> stringResource(R.string.modem_restart_stage_reattach)
+                    null -> stringResource(R.string.modem_restart_waiting)
+                }
+                "$label ($elapsedSec s)" to colors.mutedForeground
+            } else {
+                val msg = shown.error?.let { stringResource(R.string.modem_forcing_failed, it) } ?: stringResource(R.string.modem_restart_done, shown.seconds ?: 0)
+                msg to if (shown.error != null) colors.destructive else colors.foreground
+            }
+            Text(text, style = AppType.sm, color = tint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+    }
 }
 
 @Composable
@@ -1391,7 +1630,7 @@ private fun TechnologiesRow(state: Forcing, open: Boolean, busy: Boolean, onTogg
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Preferred network type", style = AppType.smMedium, color = colors.foreground)
-                RowValue(state.technologies.sortedBy { it.ordinal }.joinToString(", ") { it.label }, forced)
+                RowValue(state.shownTechnologies.sortedBy { it.ordinal }.joinToString(", ") { it.label }, forced)
             }
             FoldArrow(open, colors.mutedForeground, 16.dp)
         }
@@ -1407,13 +1646,23 @@ private fun TechnologiesRow(state: Forcing, open: Boolean, busy: Boolean, onTogg
             Text(note ?: lastNote[0].orEmpty(), style = AppType.xs, color = colors.amber, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
         }
         com.efira.app.ui.filters.Reveal(open) {
-            var chosen by remember(state) { mutableStateOf(state.technologies intersect state.available) }
+            val start = remember(state) { state.technologies intersect state.available }
+            var chosen by remember(state) { mutableStateOf(start) }
+            // The gap after each chip folds with it, so a chip leaving slides the rest over without a jump.
             FlowRow(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 2.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (rat in state.available.sortedBy { it.ordinal }) {
-                    PickChip(rat in chosen, rat.label) { if (!busy) chosen = if (rat in chosen) chosen - rat else chosen + rat }
+                for (rat in Rat.entries) {
+                    AnimatedVisibility(
+                        rat in state.available,
+                        enter = fadeIn(tween(VALUE_MS)) + expandHorizontally(tween(VALUE_MS)),
+                        exit = fadeOut(tween(VALUE_MS)) + shrinkHorizontally(tween(VALUE_MS)),
+                    ) {
+                        Box(Modifier.padding(end = 6.dp)) {
+                            PickChip(rat in chosen, rat.label) { if (!busy) chosen = if (rat in chosen) chosen - rat else chosen + rat }
+                        }
+                    }
                 }
             }
             // GSM disabled by Android's own 2G switch: noted, not shown as a lock.
@@ -1430,7 +1679,7 @@ private fun TechnologiesRow(state: Forcing, open: Boolean, busy: Boolean, onTogg
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (forced) AppButton(stringResource(R.string.modem_forcing_release), { onApply(state.openTechnologies) }, kind = ButtonKind.OUTLINE, height = 34.dp, enabled = !busy)
-                AppButton(stringResource(R.string.modem_forcing_apply), { onApply(chosen) }, height = 34.dp, enabled = !busy && chosen.isNotEmpty() && chosen != state.technologies)
+                AppButton(stringResource(R.string.modem_forcing_apply), { onApply(chosen) }, height = 34.dp, enabled = !busy && chosen.isNotEmpty() && chosen != start)
             }
         }
     }
@@ -1632,37 +1881,45 @@ private fun CellsEditor(
     known: List<com.efira.app.modem.qc.KnownCell> = emptyList(),
     sharedPci: Boolean = false,
     phoneRestart: Boolean = false,
-    /** Locks several whole channels at once, where [Forcing.maxChannels] allows it. */
+    /** Locks several whole channels at once, where [Forcing.maxChannels] or [Forcing.older] allows it. */
     onChannels: ((List<Int>) -> Unit)? = null,
+    /** More of the lock's choices, above its buttons; [extraChanged]: they differ from what is held. */
+    extra: (@Composable () -> Unit)? = null,
+    extraChanged: Boolean = false,
     onRelease: () -> Unit,
 ) {
     val colors = appColors
     val nr = rat == Rat.NR
-    // GSM and 3G: the cell's code (BSIC, scrambling code) takes the PCI's place.
-    val older = rat == Rat.GSM || rat == Rat.WCDMA
+    // GSM, 3G, and CDMA: the cell's code (BSIC, scrambling code, PN) takes the PCI's place.
+    val older = rat == Rat.GSM || rat == Rat.WCDMA || rat == Rat.CDMA || rat == Rat.EVDO
     val locked = state.cells(rat).orEmpty()
     val maxCells = if (rat == Rat.LTE) state.maxCells else 1
-    val maxChannels = if (rat == Rat.LTE && onChannels != null) state.maxChannels else 1
+    val maxChannels = if (onChannels == null) 1 else if (rat == Rat.LTE) state.maxChannels else state.older.channels[rat] ?: 1
+    // Whether a lock may name a cell; without it a chip is a channel.
+    val coded = if (older) rat in state.older.codes else state.pciLock
     val maxPci = when (rat) {
         Rat.NR -> 1007
         Rat.LTE -> 503
-        Rat.WCDMA -> 511
+        Rat.WCDMA, Rat.CDMA, Rat.EVDO -> 511
         Rat.GSM -> 63
     }
     val maxChannel = when (rat) {
         Rat.NR -> 3_279_165
         Rat.LTE -> 262_143
         Rat.WCDMA -> 16_383
+        Rat.CDMA, Rat.EVDO -> 2_047
         Rat.GSM -> 1_023
     }
     val channelLabel = when (rat) {
         Rat.NR -> "NR-ARFCN"
         Rat.LTE -> "EARFCN"
         Rat.WCDMA -> "UARFCN"
+        Rat.CDMA, Rat.EVDO -> "Channel"
         Rat.GSM -> "ARFCN"
     }
     val codeLabel = when (rat) {
         Rat.WCDMA -> "PSC"
+        Rat.CDMA, Rat.EVDO -> "PN"
         Rat.GSM -> "BSIC"
         else -> "PCI"
     }
@@ -1687,7 +1944,7 @@ private fun CellsEditor(
     // Without a PCI lock (Android's radio HAL) a chip is a channel; so is a GSM neighbour heard without its BSIC.
     val seen = (listOfNotNull(sim?.primary) + sim?.secondary.orEmpty() + sim?.neighbours.orEmpty())
         .filter { it.cell.rat == rat && it.cell.arfcn != null && (it.cell.pci != null || older) }
-        .distinctBy { if (state.pciLock) it.cell.arfcn to it.cell.pci else it.cell.arfcn to -1 }
+        .distinctBy { if (coded) it.cell.arfcn to it.cell.pci else it.cell.arfcn to -1 }
     // Qualcomm acquisition database: recent cells of the current network, newest first, minus those heard now.
     val here = sim?.primary?.cell?.let { cell -> cell.mcc?.let { mcc -> cell.mnc?.let { mnc -> "%s %s".format(mcc, mnc) } } }
     val remembered = known
@@ -1696,7 +1953,6 @@ private fun CellsEditor(
         .take(KNOWN_MAX)
     // Where chips carry a cell code, whole channels get chips of their own: heard, then remembered, skipping a channel
     // already offered through a neighbour heard without its code.
-    val coded = state.pciLock || older
     val channels = if (!coded) emptyList() else {
         (seen.map { it.cell.arfcn!! to it.cell.bandName } + remembered.map { it.earfcn to "B${it.band}" })
             .distinctBy { it.first }
@@ -1711,7 +1967,10 @@ private fun CellsEditor(
             remembered.filter { it.earfcn == channel }.map { CellLock(channel, it.pci) }
         ).distinct().take(maxCells)
     val hint = when {
-        older -> R.string.modem_forcing_cells_hint_older
+        older && !state.older.narrows -> R.string.modem_forcing_cells_hint_older
+        older && coded -> R.string.modem_forcing_cells_hint_code
+        older && maxChannels > 1 -> R.string.modem_forcing_cells_hint_no_codes
+        older -> R.string.modem_forcing_cells_hint_no_code
         !state.pciLock -> if (state.channelAsBand) R.string.shizuku_cells_hint_qualcomm else R.string.shizuku_cells_hint
         pciOptional && maxCells > 1 -> R.string.modem_forcing_cells_hint_channel
         pciOptional && maxChannels > 1 -> R.string.modem_forcing_cells_hint_channels
@@ -1721,16 +1980,22 @@ private fun CellsEditor(
     val hintText = when (hint) {
         R.string.modem_forcing_cells_hint -> stringResource(hint, maxCells)
         R.string.modem_forcing_cells_hint_channels -> stringResource(hint, maxChannels)
+        R.string.modem_forcing_cells_hint_code, R.string.modem_forcing_cells_hint_no_code -> stringResource(hint, codeLabel)
+        R.string.modem_forcing_cells_hint_no_codes -> stringResource(hint, maxChannels, codeLabel)
         else -> stringResource(hint)
     }
     Text(hintText, style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
     // Locks taken up only at modem start (any on Shannon, a whole channel on Qualcomm SIM 2): noted, and amber
     // while one is pending.
-    if ((state.lockOnRestart || state.channelRestart) && !older) {
+    if (older && state.older.narrows) {
+        Text(stringResource(R.string.modem_forcing_older_narrows, if (rat == Rat.GSM) "2G" else "3G"), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
+    }
+    if (if (older) rat in state.older.restart else state.lockOnRestart || state.channelRestart) {
         val restartTone by animateColorAsState(if (state.lockPending) colors.amber else colors.mutedForeground, tween(VALUE_MS), label = "restart hint")
         val restartHint = when {
             state.lockPending -> if (phoneRestart) R.string.modem_forcing_lock_pending_phone else R.string.modem_forcing_lock_pending
             state.lockOnRestart -> R.string.modem_forcing_lock_restart_hint
+            older -> if (phoneRestart) R.string.modem_forcing_older_phone_hint else R.string.modem_forcing_older_restart_hint
             phoneRestart -> R.string.modem_forcing_channel_phone_hint
             else -> R.string.modem_forcing_channel_restart_hint
         }
@@ -1743,13 +2008,14 @@ private fun CellsEditor(
             Text(stringResource(hint), style = AppType.xs, color = restartTone)
         }
     }
+    if (older) OlderLockNote(state, rat, sim, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
     if (sharedPci) {
         Text(stringResource(R.string.modem_forcing_cells_shared_pci), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
     }
     if (seen.isNotEmpty()) {
         Chips {
             for (row in seen) {
-                val cell = CellLock(row.cell.arfcn!!, if (state.pciLock || older) row.cell.pci ?: -1 else -1)
+                val cell = CellLock(row.cell.arfcn!!, if (coded) row.cell.pci ?: -1 else -1)
                 val mark = when (row.cell.role) {
                     CellRole.PRIMARY -> "P"
                     CellRole.SECONDARY -> "S"
@@ -1788,14 +2054,16 @@ private fun CellsEditor(
     }
     // Chosen cells not heard now (locked earlier, or typed) stay visible so a tap can drop them.
     val unseen = chosen.filter { cell ->
-        seen.none { it.cell.arfcn == cell.earfcn && ((it.cell.pci ?: -1) == cell.pci || !state.pciLock && !older) } && remembered.none { it.earfcn == cell.earfcn && it.pci == cell.pci } &&
+        seen.none { it.cell.arfcn == cell.earfcn && ((it.cell.pci ?: -1) == cell.pci || !coded) } && remembered.none { it.earfcn == cell.earfcn && it.pci == cell.pci } &&
             !(cell.pci < 0 && channels.any { it.first == cell.earfcn })
     }
     if (unseen.isNotEmpty()) Chips { for (cell in unseen) ToggleChip(true, cell.text(rat), { toggle(cell) }) }
 
     var earfcn by remember { mutableStateOf("") }
     var pci by remember { mutableStateOf("") }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Chips bring their own gap below the texts.
+    val fieldTop by animateDpAsState(if (seen.isEmpty() && remembered.isEmpty() && unseen.isEmpty()) 12.dp else 4.dp, tween(VALUE_MS), label = "field-top")
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = fieldTop, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
         AppTextField(earfcn, { text -> earfcn = text.filter(Char::isDigit).take(if (nr) 7 else 6) }, channelLabel, Modifier.weight(1f), keyboardOptions = numbers)
         if (coded) AppTextField(pci, { text -> pci = text.filter(Char::isDigit).take(4) }, codeLabel, Modifier.width(92.dp), keyboardOptions = numbers)
@@ -1815,8 +2083,9 @@ private fun CellsEditor(
             kind = ButtonKind.OUTLINE, height = 40.dp, enabled = typed != null || typedCells != null,
         )
     }
+    extra?.invoke()
     Actions {
-        if (locked.isNotEmpty() || nr && state.nrCell != null) AppButton(stringResource(R.string.modem_forcing_release), onRelease, kind = ButtonKind.OUTLINE, height = 36.dp, enabled = !busy)
+        if (locked.isNotEmpty() || nr && state.nrCell != null || rat == Rat.WCDMA && state.wcdmaStay == true) AppButton(stringResource(R.string.modem_forcing_release), onRelease, kind = ButtonKind.OUTLINE, height = 36.dp, enabled = !busy)
         AppButton(
             stringResource(R.string.modem_forcing_lock),
             {
@@ -1827,8 +2096,177 @@ private fun CellsEditor(
                     chosen.firstOrNull()?.let { first -> onLock(first.earfcn, chosen.map { it.pci }.filter { it >= 0 }) }
                 }
             },
-            height = 36.dp, enabled = !busy && chosen.isNotEmpty() && chosen != locked.toSet(),
+            height = 36.dp, enabled = !busy && chosen.isNotEmpty() && (chosen != locked.toSet() || extraChanged),
         )
+    }
+}
+
+/** 3G kept on the cell it is on: taken with the lock's button. */
+@Composable
+private fun StayRow(on: Boolean, busy: Boolean, onSwitch: (Boolean) -> Unit) {
+    val colors = appColors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(stringResource(R.string.modem_forcing_stay), style = AppType.sm, color = colors.foreground)
+            Text(stringResource(R.string.modem_forcing_stay_hint), style = AppType.xs, color = colors.mutedForeground)
+        }
+        Segmented(listOf(Segment(true, "On"), Segment(false, "Off")), on, { if (!busy) onSwitch(it) }, Modifier.width(120.dp), enabled = !busy)
+    }
+}
+
+/** How long a SIM may be off its GSM or 3G lock before the page says so: it searches for some seconds after a lock. */
+private const val OLDER_NOTE_AFTER_MS = 15_000L
+
+/**
+ * Where the SIM is in spite of its [rat] lock: on another channel (a Qualcomm modem camps elsewhere when it hears none
+ * of the locked ones), without service, or on another technology. The last text stays while the line folds away.
+ */
+@Composable
+private fun OlderLockNote(state: Forcing, rat: Rat, sim: ResolvedSim?, modifier: Modifier) {
+    val locked = state.cells(rat).orEmpty()
+    val serving = sim?.primary?.cell
+    val name = if (rat == Rat.GSM) "2G" else "3G"
+    val text = when {
+        locked.isEmpty() || sim == null || state.lockPending -> null
+        serving == null -> stringResource(R.string.modem_forcing_older_silent)
+        serving.rat != rat -> stringResource(R.string.modem_forcing_older_away, serving.rat.label, name)
+        serving.arfcn != null && locked.none { it.earfcn == serving.arfcn } -> stringResource(R.string.modem_forcing_older_elsewhere, serving.arfcn)
+        else -> null
+    }
+    var shown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(text) {
+        if (text != null && shown == null) delay(OLDER_NOTE_AFTER_MS)
+        shown = text
+    }
+    val last = remember { arrayOfNulls<String>(1) }
+    shown?.let { last[0] = it }
+    AnimatedVisibility(
+        shown != null,
+        enter = fadeIn(tween(VALUE_MS)) + expandVertically(tween(VALUE_MS)),
+        exit = fadeOut(tween(VALUE_MS)) + shrinkVertically(tween(VALUE_MS)),
+    ) {
+        Text(shown ?: last[0].orEmpty(), style = AppType.xs, color = appColors.amber, modifier = modifier)
+    }
+}
+
+/** LTE channels the SIM must not camp on, applied as a whole; the modem restarts. */
+@Composable
+private fun LteBlockEditor(state: Forcing, sim: ResolvedSim?, busy: Boolean, phoneRestart: Boolean, onBlock: (List<Int>) -> Unit) {
+    val colors = appColors
+    val held = state.lteBlocked.orEmpty()
+    var chosen by remember(held) { mutableStateOf(held) }
+    val most = com.efira.app.modem.qc.LteBlacklist.MAX
+    fun toggle(channel: Int) {
+        chosen = if (channel in chosen) chosen - channel else if (chosen.size < most) chosen + channel else chosen
+    }
+    val heard = (listOfNotNull(sim?.primary) + sim?.secondary.orEmpty() + sim?.neighbours.orEmpty()).map { it.cell }
+        .filter { it.rat == Rat.LTE }.mapNotNull { it.arfcn }.distinct()
+    val offered = heard + (chosen + held).filter { it !in heard }.distinct()
+    val restart = when {
+        state.lockPending -> if (phoneRestart) R.string.modem_forcing_lock_pending_phone else R.string.modem_forcing_lock_pending
+        phoneRestart -> R.string.modem_forcing_older_phone_hint
+        else -> R.string.modem_forcing_older_restart_hint
+    }
+    val tone by animateColorAsState(if (state.lockPending) colors.amber else colors.mutedForeground, tween(VALUE_MS), label = "restart hint")
+    Text(stringResource(R.string.modem_forcing_block_lte_hint, most), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+    Text(stringResource(restart), style = AppType.xs, color = tone, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
+    Chips {
+        for (channel in offered) key(channel) {
+            val band = com.efira.app.modem.qc.lteBandForEarfcn(channel)?.let { "B$it  " }.orEmpty()
+            ToggleChip(channel in chosen, band + channel, { toggle(channel) })
+        }
+    }
+    var earfcn by remember { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppTextField(earfcn, { text -> earfcn = text.filter(Char::isDigit).take(6) }, "EARFCN", Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        val typed = earfcn.toIntOrNull()?.takeIf { com.efira.app.modem.qc.lteBandForEarfcn(it) != null }
+        AppButton(
+            stringResource(R.string.modem_forcing_add),
+            {
+                typed?.let { if (it !in chosen) toggle(it) }
+                earfcn = ""
+            },
+            kind = ButtonKind.OUTLINE, height = 40.dp, enabled = typed != null && chosen.size < most,
+        )
+    }
+    Actions {
+        if (held.isNotEmpty()) AppButton(stringResource(R.string.modem_forcing_block_clear), { onBlock(emptyList()) }, kind = ButtonKind.OUTLINE, height = 36.dp, enabled = !busy)
+        AppButton(stringResource(R.string.modem_forcing_apply), { onBlock(chosen) }, height = 36.dp, enabled = !busy && chosen.toSet() != held.toSet())
+    }
+}
+
+/**
+ * GSM cells the modem must avoid, applied as a whole. The modem matches a cell by everything it broadcasts of itself,
+ * so a heard cell is offered once its LAC and CID are known, and a typed one needs all four numbers; its network is
+ * the SIM's current one.
+ */
+@Composable
+private fun GsmBlockEditor(state: Forcing, sim: ResolvedSim?, busy: Boolean, onBlock: (List<GsmCellId>) -> Unit) {
+    val colors = appColors
+    val held = state.gsmBlocked.orEmpty()
+    var chosen by remember(held) { mutableStateOf(held) }
+    val most = com.efira.app.modem.qc.GsmBlockMemory.MAX
+    val gsm = (listOfNotNull(sim?.primary) + sim?.neighbours.orEmpty()).map { it.cell }.filter { it.rat == Rat.GSM }
+    val network = (listOfNotNull(sim?.primary?.cell) + gsm).firstOrNull { it.mcc != null && it.mnc != null }
+    val heard = gsm.mapNotNull { cell ->
+        GsmCellId.of(cell.arfcn, cell.pci, cell.tac, cell.cellId, cell.mcc ?: network?.mcc, cell.mnc ?: network?.mnc)?.let { it to (cell.rssi ?: cell.rsrp) }
+    }.distinctBy { it.first }
+    val rows = heard + (chosen + held).distinct().filter { cell -> heard.none { it.first == cell } }.map { it to null }
+
+    Text(stringResource(R.string.modem_forcing_block_hint, most), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).animateContentSize(tween(VALUE_MS))) {
+        for ((cell, level) in rows) key(cell) {
+            val on = cell in chosen
+            Row(
+                Modifier.fillMaxWidth()
+                    .pressable({ chosen = if (on) chosen - cell else if (chosen.size < most) chosen + cell else chosen }, enabled = !busy, shape = RectangleShape, pressedScale = 1f)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(CellLock(cell.arfcn, cell.bsic).text(Rat.GSM) + level?.let { "  ${level(it)}" }.orEmpty(), style = AppType.smMedium, color = colors.foreground)
+                    com.efira.app.ui.settings.Text(cell.plmn + " · LAC " + hideId(cell.lac) + " · CID " + hideId(cell.cid), style = AppType.xs, color = colors.mutedForeground)
+                }
+                AnimatedVisibility(on, enter = fadeIn(tween(VALUE_MS)) + scaleIn(tween(VALUE_MS), initialScale = 0.6f), exit = fadeOut(tween(VALUE_MS))) {
+                    AppIcon(R.drawable.ic_check, tint = colors.primary, size = 18.dp)
+                }
+            }
+        }
+    }
+    val unknown = gsm.count { cell -> heard.none { it.first.arfcn == cell.arfcn && it.first.bsic == cell.pci } }
+    if (unknown > 0) Text(stringResource(R.string.modem_forcing_block_unknown, unknown), style = AppType.xs, color = colors.mutedForeground, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
+
+    var arfcn by remember { mutableStateOf("") }
+    var bsic by remember { mutableStateOf("") }
+    var lac by remember { mutableStateOf("") }
+    var cid by remember { mutableStateOf("") }
+    val typed = GsmCellId.of(arfcn.toIntOrNull(), CellLock.bsicOf(bsic), lac.toIntOrNull(), cid.toLongOrNull(), network?.mcc, network?.mnc)
+    val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
+    @Composable
+    fun Field(value: String, label: String, most: Int, modifier: Modifier, onValue: (String) -> Unit) =
+        AppTextField(value, { onValue(it.filter(Char::isDigit).take(most)) }, label, modifier, keyboardOptions = numbers)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(arfcn, "ARFCN", 4, Modifier.weight(1f)) { arfcn = it }
+        Field(bsic, "BSIC", 2, Modifier.weight(1f)) { bsic = it }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Field(lac, "LAC", 5, Modifier.weight(1f)) { lac = it }
+        Field(cid, "CID", 5, Modifier.weight(1f)) { cid = it }
+        AppButton(
+            stringResource(R.string.modem_forcing_add),
+            {
+                typed?.let { if (it !in chosen) chosen = chosen + it }
+                arfcn = ""
+                bsic = ""
+                lac = ""
+                cid = ""
+            },
+            kind = ButtonKind.OUTLINE, height = 40.dp, enabled = typed != null && chosen.size < most,
+        )
+    }
+    Actions {
+        if (held.isNotEmpty()) AppButton(stringResource(R.string.modem_forcing_block_clear), { onBlock(emptyList()) }, kind = ButtonKind.OUTLINE, height = 36.dp, enabled = !busy)
+        AppButton(stringResource(R.string.modem_forcing_apply), { onBlock(chosen) }, height = 36.dp, enabled = !busy && chosen.toSet() != held.toSet())
     }
 }
 
