@@ -184,4 +184,6 @@
     <string name="modem_log_collected">収集しました: %1$d件。</string>
     <string name="modem_log_collected_none">ファイルに不足しているものはありません。</string>
     <string name="modem_log_collect_failed">ログを読めませんでした。</string>
+    <string name="modem_log_diag_hint_unisoc">モデムの生ログ。端末自身のロガーが書く形式。匿名化されていない。</string>
+    <string name="modem_log_export_identities">匿名化されていない。</string>
 </resources>

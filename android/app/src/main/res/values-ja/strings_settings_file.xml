@@ -85,4 +85,5 @@
     <string name="settings_file_link_open_failed">リンクを開けなかった: %1$s</string>
     <string name="script_share_link">efira.appのリンク</string>
     <string name="script_share_link_hint">リンクを持つ人は誰でも見られるページ。Efiraは追加前にスクリプトを表示する。</string>
+    <string name="settings_file_hint">すべての設定をエクスポート、インポート、またはリセット。</string>
 </resources>

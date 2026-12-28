@@ -17,23 +17,30 @@ bin="$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)"
 mkdir -p "$out"
 
 # The QMI helper (Qualcomm modems): a plain Android executable.
-"$bin/aarch64-linux-android28-clang" -O2 -s -Wall -Wextra -o "$out/efira-qmid" "$here/efira-qmid.c"
+"$bin/aarch64-linux-android28-clang" -O2 -s -D_GNU_SOURCE -Wall -Wextra -o "$out/efira-qmid" "$here/efira-qmid.c"
 
 # The DIAG helper: a dynamic Android executable (it loads the vendor's libdiag.so at run time). One source file with
 # its diag_*.h parts; diag_layouts.h is written by layouts/gen_layouts.py and committed.
 "$bin/aarch64-linux-android28-clang" -O2 -s -D_GNU_SOURCE -Wall -Wextra -o "$out/efira-diagd" "$here/efira-diagd.c" -ldl -lm
+
+# The same readers over the files of Samsung's own logger, without root.
+"$bin/aarch64-linux-android28-clang" -O2 -s -Wall -Wextra -o "$out/efira-qlogd" "$here/efira-qlogd.c" -ldl -lm
 
 # The Shannon helper (Samsung Exynos modems): a plain Android executable.
 "$bin/aarch64-linux-android28-clang" -O2 -s -D_GNU_SOURCE -Wall -o "$out/efira-sdmd" "$here/efira-sdmd.c"
 
 # The MediaTek helper: a plain Android executable (openpty is in bionic from API 23; libdl for the vendor's filter
 # library, opened at run time).
-"$bin/aarch64-linux-android28-clang" -O2 -s -Wall -o "$out/efira-mtkd" "$here/efira-mtkd.c" -ldl
-"$bin/armv7a-linux-androideabi26-clang" -O2 -s -Wall -o "$out/efira-mtkd-arm" "$here/efira-mtkd.c" -ldl
+"$bin/aarch64-linux-android28-clang" -O2 -s -D_GNU_SOURCE -Wall -o "$out/efira-mtkd" "$here/efira-mtkd.c" -ldl
+"$bin/armv7a-linux-androideabi26-clang" -O2 -s -D_GNU_SOURCE -Wall -o "$out/efira-mtkd-arm" "$here/efira-mtkd.c" -ldl
 
 # The UNISOC / Spreadtrum helper (64-bit and 32-bit ARM).
 "$bin/aarch64-linux-android28-clang" -O2 -s -Wall -Wextra -Werror -pthread -o "$out/efira-unisocd" "$here/efira-unisocd.c"
 "$bin/armv7a-linux-androideabi26-clang" -O2 -s -Wall -Wextra -Werror -pthread -o "$out/efira-unisocd-arm" "$here/efira-unisocd.c"
+
+# The UNISOC AT bridge as the shell user (64-bit and 32-bit ARM): through the vendor log service.
+"$bin/aarch64-linux-android28-clang" -O2 -s -Wall -Wextra -Werror -o "$out/efira-unisocat" "$here/efira-unisocat.c"
+"$bin/armv7a-linux-androideabi26-clang" -O2 -s -Wall -Wextra -Werror -o "$out/efira-unisocat-arm" "$here/efira-unisocat.c"
 
 # The engineering menu helper (Shannon): Java, run with app_process as root. Compiled against the SDK's android.jar
 # and signatures of the HIDL classes apps cannot see (eng/stubs, never packaged), then dexed with d8.
@@ -49,4 +56,4 @@ trap 'rm -rf "$work"' EXIT
 "$d8" --min-api 26 --output "$work" $(find "$work/classes" -name '*.class')
 cp "$work/classes.dex" "$out/efira-engd.dex"
 
-ls -l "$out/efira-qmid" "$out/efira-diagd" "$out/efira-sdmd" "$out/efira-mtkd" "$out/efira-mtkd-arm" "$out/efira-unisocd" "$out/efira-unisocd-arm" "$out/efira-engd.dex" >&2
+ls -l "$out/efira-qmid" "$out/efira-diagd" "$out/efira-qlogd" "$out/efira-sdmd" "$out/efira-mtkd" "$out/efira-mtkd-arm" "$out/efira-unisocd" "$out/efira-unisocd-arm" "$out/efira-engd.dex" >&2

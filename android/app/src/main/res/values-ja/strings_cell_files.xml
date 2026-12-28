@@ -95,7 +95,6 @@
     <string name="file_shape_star">星形</string>
     <string name="files_looks">色と形</string>
     <string name="files_azimuths">方位</string>
-    <string name="files_azimuths_hint">サイトのアンテナが向く方向をマップに花びらで表示。低いバンドほど長くなります。</string>
     <string name="files_collect">新しいデータを記録</string>
     <string name="files_collect_hint">ファイルにないもの: 新しいセル、別のPCI・チャネル・TAC、新しいサイト。移動しながらTiming Advanceで位置を決めます。ファイルとは別に保持されます。</string>
     <string name="files_collected">収集済み</string>
@@ -144,4 +143,26 @@
     <string name="file_site_place">移動</string>
     <string name="file_place_hint">ピンがサイトの上に来るまでマップを動かしてください。</string>
     <string name="file_place_done">ここに設定</string>
+    <string name="files_format_col_bandwidth">下り帯域幅（MHz）</string>
+    <string name="files_format_col_ports">アンテナポート：LTEはeNB Tx、NRはCSI-RSポート</string>
+    <string name="files_sites">サイト</string>
+    <string name="files_lines">行</string>
+    <string name="files_collected_details">帯域幅とポート：%1$d</string>
+    <string name="file_field_bandwidth">帯域幅</string>
+    <string name="file_field_ports">アンテナポート</string>
+    <string name="file_site_width">BW</string>
+    <string name="file_site_tx_ports">Tx</string>
+    <string name="file_site_csi_ports">CSI</string>
+    <string name="file_site_merge">統合</string>
+    <string name="file_site_merge_with">同じマストにある</string>
+    <string name="file_site_merge_away">%1$s先</string>
+    <string name="file_site_apart">分ける</string>
+    <string name="file_site_rename">このサイトに名前を付ける</string>
+    <string name="file_site_rename_done">名前を保存</string>
+    <string name="file_aim_hint">線を回すか、アンテナが向いている場所をマップでタップ。</string>
+    <string name="file_aim_set">設定</string>
+    <string name="file_aim_clear">クリア</string>
+    <string name="file_aim_done">完了</string>
+    <string name="file_aim_less">1度減らす</string>
+    <string name="file_aim_more">1度増やす</string>
 </resources>

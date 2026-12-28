@@ -7,20 +7,16 @@
 
     <string name="set_title">設定</string>
     <string name="set_open">設定を開く</string>
-    <string name="set_app_version">Efira for Android %1$s（ビルド %2$d）</string>
     <string name="set_site">efira.app</string>
 
     <!-- Appearance -->
-    <string name="set_group_appearance">外観</string>
     <string name="set_theme">テーマ</string>
-    <string name="set_theme_hint">ライト、ダーク、またはシステムに合わせる。</string>
     <string name="set_theme_light">ライト</string>
     <string name="set_theme_dark">ダーク</string>
     <string name="set_theme_system">システム</string>
     <string name="set_glass">ガラスパネル</string>
     <string name="set_glass_hint">半透明でぼかしたパネル。動作が重く感じる場合はオフに。</string>
     <string name="set_splash">起動アニメーション</string>
-    <string name="set_splash_hint">アプリ起動時にロゴが描画される。</string>
     <string name="set_bar_button_right">開始ボタンを右側に</string>
     <string name="set_bar_button_right_hint">速度テストとスクリプトのバーで、右手親指用。</string>
 
@@ -60,7 +56,6 @@
     <string name="set_raw_diag_all_note">モデムのすべて。接続中は1時間で最大7 GB。キャプチャが取れたら戻すこと。</string>
 
     <!-- Battery saving -->
-    <string name="set_group_battery">省電力</string>
     <string name="set_location_always">位置情報を常に使用</string>
     <string name="set_location_always_hint">バックグラウンドでも位置情報を使い、モデムの軌跡と基地局までの距離に使う。オフの場合は地図を開いている間だけ。</string>
     <string name="set_keep_screen">画面を点けたままにする</string>
@@ -137,4 +132,15 @@
     <string name="set_language_system">システム</string>
 
     <string name="set_raw_diag_hint_unisoc">rootありのUNISOC、未テスト。モデムのログストリームも、メーカー製ツール用の .smpraw として保存します。モデムのログ出力はこれがオンの間だけ有効化され、後で元に戻されます。</string>
+    <string name="set_group_display">表示</string>
+    <string name="set_raw_diag_hint_qualcomm_log">モデムのログをShizuku経由で読んでいる間有効。診断ログも保存し、他のツールで.qmdlとして開ける。</string>
+    <string name="set_raw_diag_hint_silent_log">モデムのログをShizuku経由で読んでいる間有効。全体を保存し、.sdmrawとしてエクスポートできる。1時間で数百MB、高速データ通信時は数GB。</string>
+    <string name="set_raw_diag_standard_note_log">ドライブテストアプリが記録するモデムの診断ログを追加。1時間で数十MB。デスクトップのログ解析ツールで開くため。</string>
+    <string name="set_raw_diag_standard_note_unisoc">モデムのプロトコルスタックのログを追加：セル、シグナリング、速度。待機時1時間16MB、接続時は最大200MB。</string>
+    <string name="set_raw_diag_all_note_unisoc">ログ全体。物理層のトレースも含む。接続時は1時間最大3GB。キャプチャが終わったら戻すこと。</string>
+    <string name="set_raw_diag_all_description_unisoc">通常の解析は「標準」で足りる。「すべて」では物理層のトレースも加わり、エクスポートしたファイルを開くと各キャリアのリソースブロック、変調、ランダムアクセスも得られる。</string>
+    <string name="set_raw_diag_all_size_unisoc">接続中、モデムは毎秒5〜10MB書く。ログは1時間で最大3GB増える。</string>
+    <string name="set_raw_diag_all_restart">Samsungのロガーが再起動する。今と、戻すときの両方で、画面が最大10秒止まる。</string>
+    <string name="set_raw_diag_all_note_log">rootなしでモデムが出すすべて。キャプチャが終わったら戻すこと。</string>
+    <string name="set_group_app">アプリ</string>
 </resources>

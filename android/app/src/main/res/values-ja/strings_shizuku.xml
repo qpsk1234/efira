@@ -161,4 +161,8 @@
     <string name="shizuku_samsung_sm_why_closed">*#0011# が閉じられ続けています。Efiraは1分後に再試行します。</string>
     <string name="shizuku_samsung_sm_why_shizuku">Shizukuが動作していないか、Efiraを許可していません。</string>
     <string name="shizuku_samsung_sm_why_recents">*#0011# が開いていません。端末の再起動後、または最近のアプリで閉じられた後は、一度開く必要があります。</string>
+    <string name="shizuku_stray_leg">NRロックは5G SAで効く。LTE併用時はネットワークが%1$sを追加し、このロックは届かない。</string>
+    <string name="shizuku_search_only">このモデムはネットワーク検索中のみロックに従う。待機中はネットワーク優先のバンドに戻ることがある。</string>
+    <string name="shizuku_led_channels">バンドだけではセルが見つからなかったため、このネットワークで見えたチャネルでロックしている：%1$s %2$s。</string>
+    <string name="shizuku_mode_no_sa_alone">この端末の無線にはNSAのスイッチがない。SAのみにするには、優先ネットワークタイプでNRだけを残す。</string>
 </resources>

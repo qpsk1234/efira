@@ -121,4 +121,12 @@
     <string name="nvram_unlock_title">NVRAMの編集は危険です</string>
     <string name="nvram_write">書き込み</string>
     <string name="nvram_written">書き込み、読み戻して確認しました。</string>
+    <string name="nvram_filter_title">NVRAMにはEfiraのフィルターが必要</string>
+    <string name="nvram_filter_why">rootなしでは、Efiraは端末のロガー経由でモデムにこれらのレコードを要求する（専用フィルターファイル使用）。ロガーがそれを使い始めると値が表示される。</string>
+    <string name="nvram_memory_note">rootなしでは、レコードの読み書きはロガーのメモリ経由になる。そのたびにライブログが数秒止まる。</string>
+    <string name="nvram_filter_flushes">この端末ではログ自体がロガーのメモリから出てくるため、rootなしではNVRAMを読めない。</string>
+    <string name="nvram_filter_making">フィルターを準備中…</string>
+    <string name="nvram_filter_unable">この端末のロガーから元になるフィルターが得られなかったため、rootなしではNVRAMを読めない。</string>
+    <string name="nvram_unlock_risk_no_backup">rootなしではパーティションのバックアップがない。旧値は「変更済み」に保持されるが、戻せるのはモデムが応答している間だけで、アプリをアンインストールすると消える。</string>
+    <string name="nvram_not_confirmed">未確認。書き込まれている可能性あり：%1$s</string>
 </resources>
